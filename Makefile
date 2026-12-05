@@ -65,7 +65,7 @@ wasm: clean
 $(REL)/main.o: main.c main.h ./lib/sui.h ./lib/libsui.a
 	$(CC) $(CFLAGS1) -o $(REL)/main.o -c main.c
 
-$(REL)/superscalar.o: superscalar.c superscalar.h
+$(REL)/superscalar.o: superscalar.c superscalar.h json_export.inc
 	$(CC) $(CFLAGS1) -o $(REL)/superscalar.o -c superscalar.c
 
 clean:
@@ -105,3 +105,20 @@ t6:
 new:
 	rm -f $(TGT)
 	$(MAKE)
+
+# ---------------------------------------------------------------------------
+# Student-friendly web frontend (edu/): single-shot emcc build that does not
+# touch the native objects. Exposes FS/ENV/callMain so the page can run the
+# simulator with FREESS_JSON set and read back the per-cycle JSON.
+EDU_SRCS = main.c superscalar.c lib/sui.c lib/getopt.c lib/getopt1.c lib/queue.c
+EDU_FLAGS = -O2 -D_Linux_ $(DEFIN) -DSTDC_HEADERS=1 -DHAVE_UNISTD_H=1 -DDIRENT=1 -I./lib \
+            -s MODULARIZE=1 -s EXPORT_NAME="createFreess" -s INVOKE_RUN=0 -s EXIT_RUNTIME=0 \
+            -s ALLOW_MEMORY_GROWTH=1 -s ERROR_ON_UNDEFINED_SYMBOLS=0 \
+            -s EXPORTED_RUNTIME_METHODS='["FS","ENV","callMain"]'
+
+.PHONY: wasm-edu
+wasm-edu: edu/freess.js
+
+edu/freess.js: $(EDU_SRCS) json_export.inc main.h superscalar.h
+	-@mkdir -p edu
+	$(CC_WASM) $(EDU_SRCS) $(EDU_FLAGS) -o edu/freess.js

@@ -10,6 +10,7 @@ MODIFIED BY : RG[14-May-2025]
 #include <string.h>	/* strcmp(), strncpy(), strcpy() */
 #include <stdint.h>
 #include <inttypes.h>
+#include <stdlib.h>	/* getenv() */
 #include "main.h"
 #include "superscalar.h"
 
@@ -363,6 +364,9 @@ char LOGBUF[LOGBFLEN];
 
 /*------------- INTERNAL FUNCTIONS PROTOTYPES -------------------------------*/
 void read_program(char *progname);
+void json_open(void);
+void json_dump_cycle(void);
+void json_close(void);
 void dump_instruction_program(void);
 void dump_pipeline(int stage, int ic_ini, int ic_end);
 void print_lregs_args(Instruction *ip, char *regs, char *labpfx);
@@ -725,6 +729,9 @@ int Superscalar__Start(int argc, char **argv)
    // Print work hypothesis 
    if (!G.silent) print_hypothesis();
 
+   // Optional structured export for the web frontend (FREESS_JSON=<file>)
+   json_open();
+
    while (!IsEnd) {
       if (verbose) Display("====== STARTING CYCLE %d ===================================", CK);
       sprintf(fn, "cycle%03d.txt", CK);
@@ -740,6 +747,7 @@ int Superscalar__Start(int argc, char **argv)
       }
 
       if (!G.silent || IsEnd) { // in case we are at the last cycle , print anyway the output
+         json_dump_cycle(); // must precede dump_pipeline (it releases IWB)
          dump_pipeline(ALLSTAGES, 0, IC-1);
          Display("------------------------------------------------- Press ENTER to continue (PC=%d,IC=%d,CK=%d,CTOT=%d,IPC=%3.2f)...", PC, IC, CK, CK + 1 - G.start_ck, (float)IC/(CK + 1 - G.start_ck + 0.000000001));
          // print LOGBUF if there is something in it, but not if it is a residue (!IsEnd and !G.silent)
@@ -756,6 +764,7 @@ int Superscalar__Start(int argc, char **argv)
       ++CK;
    }
    if (LOGSTALL != NULL) fclose(LOGSTALL);
+   json_close();
    Display("Program '%s' FINISHED", G.progname);
    Display("----------------------------------------------------------");
    Display("PC=%d,IC=%d,CK=%d,IPC=%3.2f", PC, IC, CK, (float)IC/(CK+0.000000001));
@@ -3905,3 +3914,5 @@ void dump_pipeline(int stage, int ic_ini, int ic_end)
                 ic, OPNAME[ip->opcode], reg, out, out1, out2, out3, out4);
     }
 }
+
+#include "json_export.inc"

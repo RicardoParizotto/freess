@@ -71,7 +71,7 @@ tool: $(OBJS)
         
 $(REL)/main.o: main.c main.h ../lib/sui.h ../lib/libsui.a
 	$(CC) $(CFLAGS1) -o $(REL)/main.o -c main.c
-$(REL)/superscalar.o: superscalar.c superscalar.h
+$(REL)/superscalar.o: superscalar.c superscalar.h json_export.inc
 	$(CC) $(CFLAGS1) -o $(REL)/superscalar.o -c superscalar.c
 
 

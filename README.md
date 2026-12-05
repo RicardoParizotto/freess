@@ -117,6 +117,22 @@ make wasm
 Copy index.html freess.js freess.wasm to your web server and just access it via a web browser.
 or you can use it directly from here [https://robgiorgi.github.io/freess/](https://robgiorgi.github.io/freess/)
 
+# FREESS Edu (interface didática em português)
+A pasta [`edu/`](edu/README.md) contém uma interface web para estudantes, que usa o mesmo núcleo C
+compilado para WebAssembly: editor assembly com rótulos, diagrama da microarquitetura clicável,
+navegação ciclo a ciclo, dependências RAW/WAR/WAW e o papel do ROB, e exercícios de provas anteriores.
+
+```
+make wasm-edu                 # recompila edu/freess.js e edu/freess.wasm (requer emsdk)
+cd edu && python3 -m http.server 8000
+```
+Tutorial passo a passo para rodar no navegador: [`edu/TUTORIAL.md`](edu/TUTORIAL.md).
+
+O simulador também pode exportar o estado de cada ciclo em JSON Lines, sem alterar a simulação:
+```
+FREESS_JSON=saida.jsonl ./freess -exe test/program-ex1 -int no
+```
+
 # WARNING
 This is work in progress: if you have comments or would like to contribute, you are welcome!
 

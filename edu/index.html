@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FREESS Edu</title>
+  <meta name="description" content="Simulador didático de um processador superescalar RISC-V (algoritmo de Tomasulo), baseado no FREESS.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%9A%99%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">⚙</span>
+    <div>
+      <h1>FREESS Edu</h1>
+      <p class="sub">Simulador didático de processador superescalar fora de ordem</p>
+    </div>
+  </div>
+  <nav class="steps" role="tablist">
+    <button id="tab-prog" class="step active" role="tab" aria-selected="true"><span>1</span> Programa</button>
+    <button id="tab-sim" class="step" role="tab" aria-selected="false" disabled><span>2</span> Simulação</button>
+  </nav>
+  <div class="top-actions">
+    <button id="btn-help" class="ghost" title="Como funciona">? Ajuda</button>
+    <button id="btn-theme" class="ghost" title="Alternar tema claro/escuro" aria-label="Alternar tema">◐</button>
+  </div>
+</header>
+
+<!-- ======================================================== PROGRAMA -->
+<main id="view-prog" class="view">
+  <section class="card editor-card">
+    <div class="card-head">
+      <h2>Programa em assembly</h2>
+      <div class="head-tools">
+        <label class="select-label">Carregar exercício
+          <select id="sel-example"><option value="">— escolha —</option></select>
+        </label>
+        <button id="btn-import" class="ghost small" title="Importar um arquivo no formato numérico original do FREESS">Importar arquivo…</button>
+        <input id="file-import" type="file" hidden>
+      </div>
+    </div>
+    <p id="example-desc" class="hint"></p>
+    <div class="editor-wrap">
+      <pre id="gutter" class="gutter" aria-hidden="true"></pre>
+      <textarea id="asm" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Programa em assembly"></textarea>
+    </div>
+    <ul id="asm-msgs" class="msgs"></ul>
+
+    <details class="machine" open>
+      <summary>Código de máquina gerado <span class="muted">(é isto que o FREESS lê)</span></summary>
+      <p class="hint">Cada instrução vira 4 números: <b>opcode</b> e três campos. Nos desvios, o último campo é o
+        deslocamento até o alvo, contado a partir da instrução <i>seguinte</i> ao desvio.</p>
+      <div class="table-scroll"><table id="machine-table" class="mini"></table></div>
+      <div class="machine-actions">
+        <button id="btn-copy-machine" class="ghost small">Copiar arquivo</button>
+        <button id="btn-download-machine" class="ghost small">Baixar arquivo</button>
+      </div>
+    </details>
+  </section>
+
+  <aside class="side">
+    <section class="card">
+      <h2>Valores iniciais dos registradores</h2>
+      <p class="hint">x0 vale sempre 0. Deixe em branco para zero. Aceita decimal ou hexadecimal (0x…).</p>
+      <div id="regs-grid" class="regs-grid"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Configuração do processador</h2>
+        <button id="btn-reset-params" class="ghost small" title="Voltar todos os parâmetros ao padrão">Restaurar padrão</button>
+      </div>
+      <p class="hint">Valores alterados ficam <mark>destacados</mark>. Passe o mouse sobre um nome para ver a explicação.</p>
+      <div id="params"></div>
+    </section>
+
+    <section class="card ref">
+      <details>
+        <summary><h2>Referência rápida das instruções</h2></summary>
+        <table id="isa-table" class="mini"></table>
+        <p class="hint">Rótulos terminam com <code>:</code> &nbsp;·&nbsp; comentários começam com <code>#</code> ou <code>;</code></p>
+      </details>
+    </section>
+
+    <div class="run-bar">
+      <button id="btn-run" class="primary big">▶ Simular</button>
+      <button id="btn-share" class="ghost" title="Copia um link com o programa e a configuração">Copiar link</button>
+    </div>
+    <p id="run-status" class="status" role="status"></p>
+  </aside>
+</main>
+
+<!-- ======================================================== SIMULAÇÃO -->
+<main id="view-sim" class="view hidden">
+  <section class="player card">
+    <div class="player-controls">
+      <button id="b-first" class="ghost" title="Primeiro ciclo (Home)" aria-label="Primeiro ciclo">⏮</button>
+      <button id="b-prev" class="ghost" title="Ciclo anterior (←)" aria-label="Ciclo anterior">◀</button>
+      <button id="b-play" class="primary" title="Reproduzir/pausar (espaço)" aria-label="Reproduzir">▶</button>
+      <button id="b-next" class="ghost" title="Próximo ciclo (→)" aria-label="Próximo ciclo">▶︎▏</button>
+      <button id="b-last" class="ghost" title="Último ciclo (End)" aria-label="Último ciclo">⏭</button>
+      <select id="speed" title="Velocidade da reprodução" aria-label="Velocidade">
+        <option value="1500">lento</option><option value="700" selected>normal</option><option value="250">rápido</option>
+      </select>
+    </div>
+    <div class="cycle-box">
+      <div class="cycle-label">Ciclo <b id="cyc-now">0</b> <span class="muted">de <span id="cyc-max">0</span></span></div>
+      <input id="slider" type="range" min="0" max="0" value="0" aria-label="Ciclo">
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <button id="btn-edit" class="ghost">✎ Editar programa</button>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Microarquitetura</h2>
+      <span class="hint" style="margin:0">Clique em um bloco para ver o que há nele neste ciclo · clique numa instrução para acompanhá-la</span>
+    </div>
+    <div class="ma-wrap">
+      <div class="ma-scroll" id="ma"></div>
+      <aside class="ma-detail" id="ma-detail" aria-live="polite"></aside>
+    </div>
+  </section>
+
+  <section class="card" id="deps-card">
+    <div class="card-head">
+      <h2>Dependências e o ROB</h2>
+      <div class="dep-filters" id="dep-filters">
+        <label class="f-raw"><input type="checkbox" data-t="RAW" checked> RAW <span class="muted">verdadeira</span></label>
+        <label class="f-war"><input type="checkbox" data-t="WAR" checked> WAR <span class="muted">falsa</span></label>
+        <label class="f-waw"><input type="checkbox" data-t="WAW" checked> WAW <span class="muted">falsa</span></label>
+      </div>
+    </div>
+    <p class="hint">Cada arco liga a instrução que produz/usa um registrador à que depende dela. Arcos <b>grossos</b> são
+      dependências RAW ainda não resolvidas neste ciclo (a instrução dependente ainda não pôde ser emitida).</p>
+    <div class="dep-wrap">
+      <div class="dep-graph" id="dep-graph"></div>
+      <div class="dep-side" id="dep-side"></div>
+    </div>
+    <h3 style="margin-top:16px">Commit em ordem: o que o ROB está esperando neste ciclo</h3>
+    <div id="dep-rob"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Diagrama do pipeline</h2>
+      <div class="legend" id="legend"></div>
+    </div>
+    <p class="hint">Cada linha é uma instrução na ordem do programa. As colunas F…C dão o ciclo em que ela entrou em cada estágio
+      (a tabela que se preenche nos exercícios). À direita, a linha do tempo até o ciclo atual. Clique numa instrução para
+      acompanhá-la em todos os painéis, ou num número de ciclo para ir até ele.</p>
+    <div class="table-scroll" id="pipe-scroll"><table id="pipe" class="pipe"></table></div>
+  </section>
+
+  <div class="grid">
+    <section class="card span2">
+      <h2>O que aconteceu no ciclo <span id="ev-cyc"></span></h2>
+      <div id="events" class="events"></div>
+    </section>
+    <section class="card">
+      <h2>Ocupação dos recursos</h2>
+      <div id="occupancy"></div>
+    </section>
+
+    <section class="card span2">
+      <h2>Renomeação de registradores</h2>
+      <div class="rename">
+        <div>
+          <h3>Tabela de mapeamento <span class="muted">(registrador lógico → físico)</span></h3>
+          <table id="rat" class="mini"></table>
+        </div>
+        <div>
+          <h3>Registradores físicos <span class="muted" id="prf-count"></span></h3>
+          <div id="prf" class="prf"></div>
+          <div class="legend small"><span class="chip free">livre</span><span class="chip wait">alocado, esperando valor</span><span class="chip ready">alocado, valor pronto</span></div>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Unidades funcionais</h2>
+      <p class="hint">Mostra qual instrução ocupa cada unidade neste ciclo. Uma unidade com pipeline aceita uma
+        operação nova a cada ciclo, então aparece livre mesmo com uma operação longa ainda em andamento.</p>
+      <div id="fus" class="fus"></div>
+    </section>
+
+    <section class="card span2">
+      <h2>Janela de instruções <span class="muted" id="iw-count"></span></h2>
+      <p class="hint">Instruções despachadas esperando operandos e unidade livre. ✓ = operando disponível (no ciclo indicado),
+        ⏳ = ainda esperando o resultado de outra instrução.</p>
+      <div class="table-scroll"><table id="iw" class="mini"></table></div>
+    </section>
+    <section class="card">
+      <h2>Filas de load / store</h2>
+      <div id="lsq"></div>
+    </section>
+
+    <section class="card span3">
+      <h2>Reorder Buffer (ROB) <span class="muted" id="rob-count"></span></h2>
+      <p class="hint">Mantém a ordem do programa. Só a instrução na <b>cabeça</b> pode ser efetivada (commit), e apenas
+        depois de concluída: é por isso que instruções rápidas esperam as lentas.</p>
+      <div class="table-scroll"><table id="rob" class="mini"></table></div>
+    </section>
+
+    <section class="card span3">
+      <details id="raw-details">
+        <summary><h2>Saída original do FREESS neste ciclo <span class="muted">(texto, em inglês)</span></h2></summary>
+        <pre id="raw" class="raw"></pre>
+      </details>
+    </section>
+  </div>
+</main>
+
+<dialog id="help">
+  <form method="dialog"><button class="ghost close" aria-label="Fechar">✕</button></form>
+  <h2>Como funciona este processador</h2>
+  <p>O FREESS simula um processador <b>superescalar</b> (várias instruções por ciclo) que executa <b>fora de ordem</b>,
+    mas efetiva os resultados <b>em ordem</b>. Cada instrução passa pelos estágios:</p>
+  <ol class="stages-help" id="stages-help"></ol>
+  <h3>Estruturas importantes</h3>
+  <dl>
+    <dt>Renomeação de registradores</dt>
+    <dd>Cada escrita em um registrador lógico (x1…x8) recebe um registrador <b>físico</b> novo (P1…Pn). Isso elimina as
+      falsas dependências (WAR e WAW): só as dependências verdadeiras (RAW) obrigam uma instrução a esperar.</dd>
+    <dt>Janela de instruções</dt>
+    <dd>Onde as instruções esperam seus operandos. Assim que estão prontos e há unidade livre, a instrução é emitida,
+      mesmo que instruções mais antigas ainda estejam esperando.</dd>
+    <dt>Reorder Buffer (ROB)</dt>
+    <dd>Fila circular na ordem do programa. O commit retira instruções da cabeça; ao efetivar, o registrador físico
+      <i>antigo</i> do destino volta para a lista livre.</dd>
+    <dt>Filas de load/store</dt>
+    <dd>Guardam os acessos à memória com seus endereços efetivos, para manter a ordem entre leituras e escritas.</dd>
+  </dl>
+  <h3>Particularidades do FREESS</h3>
+  <ul>
+    <li>Os desvios são sempre previstos como <b>tomados</b>, e a simulação segue um número fixo de iterações
+      (parâmetro <i>Iterações</i>). Os valores dos registradores não decidem quando o laço termina.</li>
+    <li>Não há memória de dados de verdade: os loads e stores calculam o endereço, mas os valores não importam
+      para o tempo de execução.</li>
+    <li>Na primeira leitura de um registrador ainda sem mapeamento, o FREESS também aloca um registrador físico para ele.</li>
+  </ul>
+  <p class="muted small">Baseado no <a href="https://github.com/robgiorgi/freess" target="_blank" rel="noopener">FREESS</a>
+    de Roberto Giorgi (WCAE 2025, licença MIT). Esta interface usa o mesmo núcleo de simulação, compilado para WebAssembly.</p>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="assembler.js"></script>
+<script src="examples.js"></script>
+<script src="microarch.js"></script>
+<script src="deps.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
