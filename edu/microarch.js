@@ -77,234 +77,289 @@
   }
 
   // ---------------------------------------------------------------------------
-  // SVG
+  // SVG, no estilo do diagrama original (processor_diagram.png) e do Ripes:
+  // registradores de pipeline como barras verticais, estágios F D P I X1…Xn W C
+  // no topo e, em cada estágio, o texto da instrução que está nele.
   // ---------------------------------------------------------------------------
-  const CHIP_W = 70, CHIP_H = 22;
-  function chip(x, cx, cy, w = CHIP_W, extra = '') {
+  const CHW = 6.4;   // largura aproximada de um caractere (10.5px, monoespaçada)
+  function ins(x, cx, cy, maxW, anchor = 'middle', extra = '') {
     if (!x) return '';
-    const label = `#${x.n} ${x.op}`;
-    return `<g class="ma-chip ma-fu-${x.fu}" data-n="${x.n}"><rect x="${cx}" y="${cy}" width="${w}" height="${CHIP_H}" rx="4"/>`
-      + `<text x="${cx + w / 2}" y="${cy + 15}">${esc(label)}${extra}</text><title>#${x.n} ${esc(x.op)} ${esc(x.args)}</title></g>`;
+    const op = String(x.op || '').toLowerCase();
+    const full = `#${x.n} ${op} ${x.args || ''}`.trim() + extra;
+    const short = `#${x.n} ${op}`.trim() + extra;
+    const t = full.length * CHW <= maxW ? full : short.length * CHW <= maxW ? short : `#${x.n}` + extra;
+    const w = t.length * CHW + 6;
+    const rx = anchor === 'middle' ? cx - w / 2 : anchor === 'end' ? cx - w + 3 : cx - 3;
+    return `<g class="ma-ins" data-n="${x.n}"><rect x="${rx}" y="${cy - 11}" width="${w}" height="15" rx="3"/>`
+      + `<text x="${cx}" y="${cy}" text-anchor="${anchor}">${esc(t)}</text><title>#${x.n} ${esc(x.op)} ${esc(x.args)}</title></g>`;
   }
   function comp(id, sel, inner, title) {
-    return `<g class="ma-comp${sel === id ? ' sel' : ''}" data-comp="${id}" tabindex="0" role="button" aria-label="${esc(title)}"><title>${esc(title)} (clique para ver o conteúdo)</title>${inner}</g>`;
+    return `<g class="ma-comp${sel === id ? ' sel' : ''}" data-comp="${id}" tabindex="0" role="button" aria-label="${esc(title)}"><title>${esc(title)} (clique para ver os detalhes)</title>${inner}</g>`;
   }
   const arrow = (x1, y1, x2, y2, cls = '') => `<line class="ma-wire ${cls}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" marker-end="url(#ma-arr)"/>`;
+  const wire = (pts, cls = '', arr = true) => `<polyline class="ma-wire ${cls}" points="${pts.map((p) => p.join(',')).join(' ')}" fill="none"${arr ? ' marker-end="url(#ma-arr)"' : ''}/>`;
   const label = (x, y, txt, cls = '', anchor = 'middle') => `<text class="ma-label ${cls}" x="${x}" y="${y}" text-anchor="${anchor}">${esc(txt)}</text>`;
+  const hit = (x, y, w, h) => `<rect class="ma-hit" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
+  // registrador de pipeline (barra vertical), opcionalmente dividido em n partes
+  const preg = (x, y, w, h, cls, n = 1) => {
+    let r = `<rect class="ma-preg ${cls}" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
+    for (let i = 1; i < n; ++i) r += `<line class="ma-preg-div" x1="${x}" y1="${y + (i * h) / n}" x2="${x + w}" y2="${y + (i * h) / n}"/>`;
+    return r;
+  };
 
   function render(ctx, sel) {
-    const { S } = ctx;
+    const { S, snap } = ctx;
     const cfg = S.header.config;
     const L = locate(ctx);
     const fusUsed = new Set(S.rows.map((r) => r.fu));
-    const fuSnap = Object.fromEntries(S.header.fus.map((f, i) => [f.name, ctx.snap.fus[i]]));
+    const fuSnap = Object.fromEntries(S.header.fus.map((f, i) => [f.name, snap.fus[i]]));
 
-    // ---- linhas de unidades funcionais (lado direito)
-    const ROW = 40, GAP = 22;
+    // ---- linhas de unidades funcionais (como no diagrama original: Mult., LSU, inteiros)
     const rows = [];
-    const mulLanes = assignUnits(L.mul, Math.max(1, cfg.mfu), fuSnap.M?.units);
-    for (let u = 0; u < cfg.mfu; ++u) rows.push({ kind: 'mul', u, items: mulLanes[u] });
-    rows.push({ kind: 'lsu' }); rows.push({ kind: 'lsu2' });
-    const aluLanes = assignUnits(L.alu, Math.max(1, cfg.afu), fuSnap.A?.units);
-    for (let u = 0; u < cfg.afu; ++u) rows.push({ kind: 'alu', u, items: aluLanes[u] });
-    const brLanes = assignUnits(L.br, Math.max(1, cfg.bfu), fuSnap.B?.units);
-    for (let u = 0; u < cfg.bfu; ++u) rows.push({ kind: 'br', u, items: brLanes[u] });
-    if (fusUsed.has('D')) {
-      const divLanes = assignUnits(L.div, Math.max(1, cfg.dfu), fuSnap.D?.units);
-      for (let u = 0; u < cfg.dfu; ++u) rows.push({ kind: 'div', u, items: divLanes[u] });
+    const mulN = Math.max(1, cfg.mlat), dcN = Math.max(1, cfg.llat), divN = Math.max(1, cfg.dlat);
+    if (cfg.mfu > 0) {
+      const lanes = assignUnits(L.mul, cfg.mfu, fuSnap.M?.units);
+      for (let u = 0; u < cfg.mfu; ++u) rows.push({ kind: 'mul', u, items: lanes[u] });
     }
+    const hasLSU = cfg.lfu > 0 || fusUsed.has('L') || fusUsed.has('S');
+    if (hasLSU) { rows.push({ kind: 'lq' }); rows.push({ kind: 'sq' }); }
+    if (cfg.afu > 0) {
+      const lanes = assignUnits(L.alu, cfg.afu, fuSnap.A?.units);
+      for (let u = 0; u < cfg.afu; ++u) rows.push({ kind: 'alu', u, items: lanes[u] });
+    }
+    if (cfg.bfu > 0) {
+      const lanes = assignUnits(L.br, cfg.bfu, fuSnap.B?.units);
+      for (let u = 0; u < cfg.bfu; ++u) rows.push({ kind: 'br', u, items: lanes[u] });
+    }
+    if (fusUsed.has('D') && cfg.dfu > 0) {
+      const lanes = assignUnits(L.div, cfg.dfu, fuSnap.D?.units);
+      for (let u = 0; u < cfg.dfu; ++u) rows.push({ kind: 'div', u, items: lanes[u] });
+    }
+    const nX = Math.max(1, cfg.mfu > 0 ? mulN : 1, hasLSU ? 1 + dcN : 1, rows.some((r) => r.kind === 'div') ? divN : 1);
 
     // ---- geometria
-    const TOP = 84;
-    const xFetch = 38, xFQ = 92, xDec = 200, xIW = 326, xIss = 492, xFU = 520, xWB = 1030, xC = 1136, WIDTH = 1280;
-    const fuH = rows.length * (ROW + GAP);
-    const nIW = cfg.wins, iwCols = nIW > 12 ? 2 : 1, iwRows = Math.ceil(nIW / iwCols);
-    const IWCH = 26;
-    const frontH = Math.max(cfg.fw, cfg.dw) * (CHIP_H + 14) + 20;
-    const iwH = iwRows * IWCH + 14;
-    const iwW0 = iwCols * (CHIP_W + 6) + 8;
-    const commitH = Math.min(cfg.cw, 6) * (CHIP_H + 4) + 34;
-    const upperBottom = TOP + Math.max(fuH + 26, frontH + 40, iwH + 40, commitH + 20);
-    const busY = upperBottom + 14;
-    const robY = busY + 58, ROBH = 46;
-    const regsY = busY + 22, RH_ = 86;
-    const H = Math.max(robY + ROBH + 40, regsY + RH_ + 24);
+    const TOP = 70, RH = 50, LANE = 44;
+    const nL = Math.max(1, Math.min(8, Math.max(cfg.fw, cfg.dw, cfg.pw || 0)));
+    const IWCW = 66, IWCH = 20;
+    let FH = nL * LANE;
+    let iwRows = Math.max(Math.min(cfg.wins, 8), Math.floor((FH - 8) / IWCH));
+    const iwCols = Math.max(1, Math.ceil(cfg.wins / iwRows));
+    iwRows = Math.ceil(cfg.wins / iwCols);
+    const iwW = iwCols * IWCW + 6, iwH = iwRows * IWCH + 6;
+    FH = Math.max(FH, iwH);
+    const laneY = (i) => TOP + ((i + 0.5) * FH) / nL;   // as vias se espalham pela altura da frente
+    const xIC = 6, xF = 40, wF = 112, xFQ = xF + wF, xDP = xFQ + 10 + 128, xIW = xDP + 10 + 112;
+    const xIss = xIW + iwW + 26, xX0 = xIss + 26, XC = 120;
+    const xW = xX0 + nX * XC + 8, xC = xW + 128, WIDTH = xC + 150;
+    const iwY = TOP + (FH - iwH) / 2;
+    const regsY = TOP + FH + 46, regsH = 70, xR = xFQ + 40, wR = 150;
+    const LSU_PAD = 12;
+    const rowTop = [];
+    let acc = 0;
+    rows.forEach((r) => { rowTop.push(acc); acc += RH + (r.kind === 'lq' || r.kind === 'sq' ? LSU_PAD : 0); });
+    const fuH = acc;
+    const bodyBot = Math.max(TOP + fuH, regsY + regsH);
+    const loopY = bodyBot + 22;
+    const ROB_ROWS = 2;
+    // altura fixa (pelo tamanho do ROB), para o desenho não pular de um ciclo para outro
+    const robRows = Math.min(ROB_ROWS, Math.max(1, Math.ceil(cfg.robs / Math.max(1, Math.floor((xC + 132 - xF - 12) / 96)))));
+    const robY = loopY + 46, robH = robRows * 42 + 6;
+    const H = robY + robH + 30;
+    // topo da linha i (a LQ tem uma folga em cima, a SQ embaixo, para os rótulos)
+    const rowY = (i) => TOP + rowTop[i] + (rows[i]?.kind === 'lq' ? LSU_PAD : 0);
+    const rowMid = (i) => rowY(i) + RH / 2 + 4;       // altura da seta da linha i
 
     let s = `<svg class="ma" viewBox="0 0 ${WIDTH} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagrama da microarquitetura">`;
     s += `<defs><marker id="ma-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" class="ma-arrhead"/></marker></defs>`;
 
-    // ---- faixas dos estágios (o pipeline lido da esquerda para a direita)
-    const bands = [
-      ['F', 'Busca', 0, xDec - 14], ['D', 'Decodificação', xDec - 14, xIW - 14],
-      ['P', 'Despacho', xIW - 14, xIW + iwW0 + 10], ['I', 'Emissão', xIW + iwW0 + 10, xFU + 6],
-      ['X', 'Execução', xFU + 6, xWB - 10], ['W', 'Write-back', xWB - 10, xC - 10], ['C', 'Commit', xC - 10, WIDTH],
+    // ---- cabeçalho: um quadro por estágio, como no diagrama original
+    const heads = [
+      ['F', (xF + xFQ + 10) / 2, 'Busca'], ['D', (xFQ + 10 + xDP) / 2, 'Decodificação'],
+      ['P', (xDP + xIW + iwW) / 2, 'Despacho'], ['I', xIss, 'Emissão'],
     ];
-    bands.forEach(([k, name, x0, x1], i) => {
-      s += `<rect class="ma-band ${i % 2 ? 'b' : 'a'}" x="${x0}" y="4" width="${x1 - x0}" height="${H - 8}"/>`;
-      if (i) s += `<line class="ma-bandsep" x1="${x0}" y1="4" x2="${x0}" y2="${H - 4}"/>`;
-      const hx = (x0 + x1) / 2;
-      s += `<g class="ma-stage"><rect x="${hx - 15}" y="10" width="30" height="26" rx="5" class="st-${k}"/><text x="${hx}" y="28">${k}</text></g>`;
-      s += label(hx, 52, name, 'small');
-    });
-    // ---- Unidade de busca + I-cache
-    const fy = TOP, fh = frontH;
-    s += comp('fetch', sel,
-      `<rect class="ma-icache" x="4" y="${fy + fh / 2 - 26}" width="28" height="52" rx="3"/>${label(18, fy + fh / 2 + 4, 'I$', 'small')}`
-      + `<rect class="ma-fetch" x="${xFetch}" y="${fy}" width="46" height="${fh}" rx="4"/>`
-      + `<text class="ma-vlabel" transform="translate(${xFetch + 27},${fy + fh / 2}) rotate(-90)">Busca</text>`
-      + `<rect class="ma-fq" x="${xFQ}" y="${fy}" width="${CHIP_W + 12}" height="${fh}" rx="4"/>`
-      + Array.from({ length: cfg.fw }, (_, i) => `<rect class="ma-slot" x="${xFQ + 6}" y="${fy + 8 + i * (CHIP_H + 14)}" width="${CHIP_W}" height="${CHIP_H}" rx="4"/>` + chip(L.fetch[i], xFQ + 6, fy + 8 + i * (CHIP_H + 14))).join('')
-      + label(xFQ + 38, fy + fh + 16, 'Fila de busca', 'small')
-      + (L.fetch.length > cfg.fw ? label(xFQ + 38, fy + fh + 30, `+${L.fetch.length - cfg.fw}`, 'small') : ''),
-      'Unidade de busca e fila de busca');
-    s += arrow(xFQ + CHIP_W + 12, fy + fh / 2, xDec - 4, fy + fh / 2);
-
-    // ---- Decodificação / renomeação
-    s += comp('decode', sel,
-      `<rect class="ma-dec" x="${xDec}" y="${fy}" width="${CHIP_W + 12}" height="${fh}" rx="4"/>`
-      + Array.from({ length: cfg.dw }, (_, i) => `<rect class="ma-slot" x="${xDec + 6}" y="${fy + 8 + i * (CHIP_H + 14)}" width="${CHIP_W}" height="${CHIP_H}" rx="4"/>` + chip(L.decode[i], xDec + 6, fy + 8 + i * (CHIP_H + 14))).join('')
-      + label(xDec + 38, fy + fh + 16, 'Decodificação', 'small') + label(xDec + 38, fy + fh + 29, '+ renomeação', 'small'),
-      'Decodificação e renomeação');
-    s += arrow(xDec + CHIP_W + 12, fy + fh / 2, xIW - 4, fy + fh / 2);
-
-    // ---- Janela de instruções (unidade de despacho)
-    const iwY = TOP, iwW = iwCols * (CHIP_W + 6) + 8;
-    const iwBySlot = new Map(L.iw.map((o) => [o.e.slot, o]));
-    let iwInner = `<rect class="ma-iw" x="${xIW}" y="${iwY}" width="${iwW}" height="${iwH}" rx="4"/>`;
-    for (let k = 0; k < nIW; ++k) {
-      const col = Math.floor(k / iwRows), row = k % iwRows;
-      const cx = xIW + 4 + col * (CHIP_W + 6), cy = iwY + 7 + row * IWCH;
-      const o = iwBySlot.get(k);
-      iwInner += `<rect class="ma-iwslot" x="${cx}" y="${cy}" width="${CHIP_W + 2}" height="${IWCH - 3}" rx="2"/>`;
-      if (o) iwInner += chip(o.x || { n: o.e.n, op: o.e.op, fu: '', args: '' }, cx + 1, cy - 1, CHIP_W, o.e.issued ? ' ↗' : '');
+    for (let k = 0; k < nX; ++k) heads.push([nX > 1 ? `X${k + 1}` : 'X', xX0 + k * XC + XC / 2, '']);
+    heads.push(['W', xW + 60, 'Write-back'], ['C', xC + 66, 'Commit']);
+    for (const [k, hx, name] of heads) {
+      const w = k.length > 1 ? 40 : 32;
+      s += `<g class="ma-stage"><rect x="${hx - w / 2}" y="8" width="${w}" height="28"/><text x="${hx}" y="29">${k}</text></g>`;
+      if (name) s += label(hx, 52, name, 'tiny');
     }
-    iwInner += label(xIW + iwW / 2, iwY + iwH + 16, cfg.tomasulo ? 'Estações de reserva' : 'Janela de instruções', 'small')
-      + label(xIW + iwW / 2, iwY + iwH + 29, `${L.iw.filter((o) => !o.e.issued).length}/${nIW} ocupadas`, 'small muted');
-    s += comp('iw', sel, iwInner, 'Janela de instruções');
+    s += label(xX0 + (nX * XC) / 2, 52, 'Execução', 'tiny');
 
-    // ---- Barramento de emissão
-    const busTop = TOP - 4, busBot = TOP + fuH;
-    s += comp('issue', sel, `<rect class="ma-issue" x="${xIss}" y="${busTop}" width="14" height="${busBot - busTop}" rx="3"/>`
-      + (L.issue.length ? `<text class="ma-badge" x="${xIss + 7}" y="${busBot + 16}">${L.issue.length}↗</text>` : ''),
-      'Emissão (issue)');
-    s += arrow(xIW + iwW, iwY + iwH / 2, xIss - 2, iwY + iwH / 2);
+    // ---- busca: I-cache → unidade de busca → fila de busca
+    let g = `<rect class="ma-icache" x="${xIC}" y="${TOP + FH / 2 - 34}" width="22" height="68"/>`
+      + `<text class="ma-vlabel" transform="translate(${xIC + 15},${TOP + FH / 2}) rotate(-90)">I-cache</text>`
+      + arrow(xIC + 22, TOP + FH / 2, xF - 2, TOP + FH / 2)
+      + `<rect class="ma-fetch" x="${xF}" y="${TOP}" width="${wF}" height="${FH}"/>`
+      + preg(xFQ, TOP, 10, FH, 'fq', nL);
+    for (let i = 0; i < nL; ++i) g += ins(L.fetch[i], xF + wF / 2, laneY(i) + 4, wF - 8);
+    if (L.fetch.length > nL) g += label(xF + wF / 2, TOP + FH - 4, `+${L.fetch.length - nL} na fila`, 'tiny');
+    g += label(xF + wF / 2, TOP + FH + 16, 'Unidade de busca', 'tiny') + label(xF + wF / 2, TOP + FH + 28, '+ fila de busca', 'tiny');
+    s += comp('fetch', sel, g, 'Unidade de busca e fila de busca');
 
-    // ---- Unidades funcionais
-    const stagesRow = (id, y, n, items, name, cls) => {
-      const w = Math.min(110, (xWB - 30 - (xFU + 16)) / Math.max(n, 1)) - 8;
+    // ---- decodificação/renomeação: uma via por instrução decodificada no ciclo
+    g = hit(xFQ + 10, TOP, xDP - xFQ - 10, FH);
+    for (let i = 0; i < nL; ++i) {
+      g += arrow(xFQ + 10, laneY(i) + 8, xDP - 1, laneY(i) + 8, i < cfg.dw ? '' : 'faint');
+      g += ins(L.decode[i], (xFQ + 10 + xDP) / 2, laneY(i) + 2, xDP - xFQ - 16);
+    }
+    g += preg(xDP, TOP, 10, FH, 'dp', nL);
+    g += label((xFQ + 10 + xDP) / 2, TOP + FH + 16, 'Decodificação', 'tiny') + label((xFQ + 10 + xDP) / 2, TOP + FH + 28, '+ renomeação', 'tiny');
+    s += comp('decode', sel, g, 'Decodificação e renomeação');
+
+    // ---- despacho → janela de instruções
+    g = `<rect class="ma-parea" x="${xDP + 10}" y="${TOP}" width="${xIW - xDP - 14}" height="${FH}"/>`;
+    for (let i = 0; i < nL; ++i) {
+      g += arrow(xDP + 10, laneY(i) + 8, xIW - 1, laneY(i) + 8, i < (cfg.pw || cfg.dw) ? '' : 'faint');
+      g += ins(L.dispatch[i], (xDP + 10 + xIW) / 2, laneY(i) + 2, xIW - xDP - 18);
+    }
+    g += `<rect class="ma-iw" x="${xIW}" y="${iwY}" width="${iwW}" height="${iwH}"/>`;
+    const iwBySlot = new Map(L.iw.map((o) => [o.e.slot, o]));
+    for (let k = 0; k < cfg.wins; ++k) {
+      const col = Math.floor(k / iwRows), row = k % iwRows;
+      const cx = xIW + 3 + col * IWCW, cy = iwY + 3 + row * IWCH;
+      g += `<rect class="ma-iwslot" x="${cx}" y="${cy}" width="${IWCW}" height="${IWCH}"/>`;
+      const o = iwBySlot.get(k);
+      if (o) g += ins(o.x || { n: o.e.n, op: o.e.op, args: '' }, cx + 4, cy + 14, IWCW - 6, 'start', o.e.issued ? '↗' : '');
+    }
+    g += label(xIW + iwW / 2, TOP + FH + 16, cfg.tomasulo ? 'Estações de reserva' : 'Janela de instruções', 'tiny')
+      + label(xIW + iwW / 2, TOP + FH + 28, `${L.iw.filter((o) => !o.e.issued).length}/${cfg.wins} ocupadas`, 'tiny');
+    s += comp('iw', sel, g, 'Janela de instruções');
+
+    // ---- emissão: a janela alimenta todas as unidades
+    const firstMid = rowMid(0), lastMid = rowMid(Math.max(0, rows.length - 1));
+    const opY = regsY + regsH / 2;
+    g = hit(xIss - 10, TOP, 20, Math.max(lastMid, opY) - TOP + 4);
+    g += `<line class="ma-wire" x1="${xIW + iwW}" y1="${iwY + iwH / 2}" x2="${xIss}" y2="${iwY + iwH / 2}"/>`;
+    g += `<line class="ma-wire" x1="${xIss}" y1="${Math.min(firstMid, iwY + iwH / 2)}" x2="${xIss}" y2="${Math.max(lastMid, opY)}"/>`;
+    rows.forEach((r, i) => { if (r.kind !== 'sq') g += arrow(xIss, rowMid(i), xX0 - 1, rowMid(i)); });
+    if (L.issue.length) g += label(xIss + 4, TOP - 4, `${L.issue.length} emitida${L.issue.length > 1 ? 's' : ''}`, 'tiny strong', 'start');
+    s += comp('issue', sel, g, 'Emissão (issue)');
+
+    // ---- unidades funcionais
+    const BAR = 8;
+    const pipeRow = (i, n, items, name, cls) => {
+      const y = rowY(i) + 4, h = RH - 10, my = rowMid(i);
       let r = '';
       for (let k = 0; k < n; ++k) {
-        const bx = xFU + 16 + k * (w + 8);
-        r += `<rect class="ma-unit ${cls}" x="${bx}" y="${y}" width="${w}" height="${ROW}" rx="4"/>`;
-        r += label(bx + w / 2, y - 4, n > 1 ? `${name} ${k + 1}` : name, 'tiny');
+        const bx = xX0 + k * XC;
+        r += preg(bx, y, BAR, h, cls);
+        r += label(bx + BAR + (XC - BAR) / 2, y + 11, n > 1 ? `${name} ${k + 1}` : name, 'unit');
         const it = items.filter((o) => Math.min(o.k, n - 1) === k);
-        it.slice(0, 1).forEach((o) => { r += chip(o.x, bx + 3, y + 9, Math.min(CHIP_W, w - 6), o.k >= n ? ' ⏳' : ''); });
-        if (it.length > 1) r += `<text class="ma-badge" x="${bx + w - 6}" y="${y + 10}">+${it.length - 1}</text>`;
-        if (k < n - 1) r += arrow(bx + w, y + ROW / 2, bx + w + 7, y + ROW / 2);
+        if (it[0]) r += ins(it[0].x, bx + BAR + (XC - BAR) / 2, my - 3, XC - BAR - 10, 'middle', it[0].k >= n ? ' ⏳' : '');
+        if (it.length > 1) r += label(bx + XC - 6, y + 11, `+${it.length - 1}`, 'tiny strong', 'end');
+        r += arrow(bx + BAR, my + 6, k < n - 1 ? bx + XC - 1 : xW - 1, my + 6);
       }
-      const endX = xFU + 16 + n * (w + 8) - 8;
-      r += arrow(endX, y + ROW / 2, xWB - 3, y + ROW / 2, 'faint');
-      r += arrow(xIss + 14, y + ROW / 2, xFU + 14, y + ROW / 2);
-      return comp(id, sel, r, name);
+      return r;
     };
-    let fuSvg = '';
     rows.forEach((r, i) => {
-      const y = TOP + 8 + i * (ROW + GAP);
-      if (r.kind === 'mul') fuSvg += stagesRow('mul', y, Math.max(1, cfg.mlat), r.items, cfg.mfu > 1 ? `Mult.${r.u + 1}` : 'Mult.', 'mul');
-      if (r.kind === 'div') fuSvg += stagesRow('div', y, Math.max(1, cfg.dlat), r.items, 'Div.', 'mul');
-      if (r.kind === 'alu') fuSvg += stagesRow('alu', y, 1, r.items, `ALU ${r.u + 1}`, 'alu');
-      if (r.kind === 'br') fuSvg += stagesRow('br', y, 1, r.items, cfg.bfu > 1 ? `Desvio ${r.u + 1}` : 'Desvio', 'alu');
-      if (r.kind === 'lsu') {
-        // AGU → LQ → D-cache …; SQ na linha de baixo
-        const y2 = y + ROW + GAP;
-        const qW = (n) => Math.min(150, Math.max(46, n * 22));
-        const xA = xFU + 16, xQ = xA + 86, wLQ = qW(cfg.lqs), wSQ = qW(cfg.sqs);
-        const xDc = xQ + Math.max(wLQ, wSQ) + 22;
-        const nDc = Math.max(1, cfg.llat);
-        const wDc = Math.min(100, (xWB - 30 - xDc) / nDc) - 8;
-        let g = arrow(xIss + 14, y + ROW / 2, xA - 2, y + ROW / 2) + arrow(xIss + 14, y2 + ROW / 2, xA - 2, y2 + ROW / 2);
-        g += `<rect class="ma-unit lsu" x="${xA}" y="${y}" width="70" height="${ROW * 2 + GAP}" rx="4"/>` + label(xA + 35, y - 2, 'Endereço', 'tiny');
-        L.agu.slice(0, 3).forEach((o, j) => { g += chip(o.x, xA + 3, y + 6 + j * (CHIP_H + 4), 64); });
-        const queue = (yy, list, n, w, nm) => {
-          let q = `<rect class="ma-unit lsu" x="${xQ}" y="${yy}" width="${w}" height="${ROW}" rx="4"/>` + label(xQ + w / 2, yy - 2, `${nm} (${list.length}/${n})`, 'tiny');
-          const cw = w / n;
-          for (let j = 1; j < n; ++j) q += `<line class="ma-div" x1="${xQ + j * cw}" y1="${yy + 3}" x2="${xQ + j * cw}" y2="${yy + ROW - 3}"/>`;
-          list.slice(0, n).forEach((x, j) => { q += `<g class="ma-chip ma-fu-${x.fu}" data-n="${x.n}"><rect x="${xQ + j * cw + 2}" y="${yy + 9}" width="${cw - 4}" height="${CHIP_H}" rx="3"/><text x="${xQ + j * cw + cw / 2}" y="${yy + 24}">${cw > 40 ? '#' + x.n : x.n}</text><title>#${x.n} ${esc(x.op)} ${esc(x.args)}</title></g>`; });
-          return q;
-        };
-        g += arrow(xA + 70, y + ROW / 2, xQ - 2, y + ROW / 2) + arrow(xA + 70, y2 + ROW / 2, xQ - 2, y2 + ROW / 2);
-        g += queue(y, L.lq, cfg.lqs, wLQ, 'LQ') + queue(y2, L.sq, cfg.sqs, wSQ, 'SQ');
-        g += arrow(xQ + wLQ, y + ROW / 2, xDc - 2, y + ROW / 2);
-        g += `<polyline class="ma-wire" points="${xQ + wSQ},${y2 + ROW / 2} ${xDc - 10},${y2 + ROW / 2} ${xDc - 10},${y + ROW + 1}" marker-end="url(#ma-arr)" fill="none"/>`;
-        for (let k = 0; k < nDc; ++k) {
-          const bx = xDc + k * (wDc + 8);
-          g += `<rect class="ma-unit lsu" x="${bx}" y="${y}" width="${wDc}" height="${ROW}" rx="4"/>` + label(bx + wDc / 2, y - 2, `D-cache ${k + 1}`, 'tiny');
-          const it = L.dcache.filter((o) => Math.min(o.k, nDc - 1) === k);
-          if (it[0]) g += chip(it[0].x, bx + 3, y + 9, Math.min(CHIP_W, wDc - 6));
-          if (k < nDc - 1) g += arrow(bx + wDc, y + ROW / 2, bx + wDc + 7, y + ROW / 2);
+      if (r.kind === 'mul') s += comp('mul', sel, pipeRow(i, mulN, r.items, 'Mult.', 'mul'), 'Multiplicador');
+      if (r.kind === 'div') s += comp('div', sel, pipeRow(i, divN, r.items, 'Div.', 'mul'), 'Divisor');
+      if (r.kind === 'alu') s += comp('alu', sel, pipeRow(i, 1, r.items, cfg.afu > 1 ? `Inteiros ${r.u + 1}` : 'Inteiros', 'mul'), 'ALUs de inteiros');
+      if (r.kind === 'br') s += comp('br', sel, pipeRow(i, 1, r.items, cfg.bfu > 1 ? `Desvio ${r.u + 1}` : 'Desvio', 'mul'), 'Unidade de desvio');
+      if (r.kind === 'lq') {
+        // endereço (X1) → LQ → D-cache 1 … ; SQ na linha de baixo
+        const y = rowY(i) + 4, h = RH - 10, my = rowMid(i);
+        const y2 = rowY(i + 1) + 4, my2 = rowMid(i + 1);
+        const QW = 30, xQ = xX0 + XC;
+        let q = preg(xX0, y, BAR, h, 'lsu');
+        q += label(xX0 + BAR + (XC - BAR) / 2, y + 11, 'Endereço', 'unit');
+        if (L.agu[0]) q += ins(L.agu[0].x, xX0 + BAR + (XC - BAR) / 2, my - 3, XC - BAR - 10);
+        if (L.agu.length > 1) q += label(xX0 + XC - 6, y + 11, `+${L.agu.length - 1}`, 'tiny strong', 'end');
+        q += arrow(xX0 + BAR, my + 6, xQ - 1, my + 6);
+        q += wire([[xX0 + BAR + 14, my + 6], [xX0 + BAR + 14, my2 + 6], [xQ - 1, my2 + 6]]);
+        q += preg(xQ, y, QW, h, 'lsu', 1) + preg(xQ, y2, QW, h, 'lsu', 1);
+        for (let j = 1; j < Math.min(cfg.lqs, 6); ++j) q += `<line class="ma-preg-div" x1="${xQ + (j * QW) / Math.min(cfg.lqs, 6)}" y1="${y}" x2="${xQ + (j * QW) / Math.min(cfg.lqs, 6)}" y2="${y + h}"/>`;
+        for (let j = 1; j < Math.min(cfg.sqs, 6); ++j) q += `<line class="ma-preg-div" x1="${xQ + (j * QW) / Math.min(cfg.sqs, 6)}" y1="${y2}" x2="${xQ + (j * QW) / Math.min(cfg.sqs, 6)}" y2="${y2 + h}"/>`;
+        q += label(xQ + QW / 2, y - 3, `LQ ${L.lq.length}/${cfg.lqs}`, 'unit');
+        q += label(xQ + QW / 2, y2 + h + 11, `SQ ${L.sq.length}/${cfg.sqs}`, 'unit');
+        L.sq.slice(0, 1).forEach((x) => { q += ins(x, xQ + QW + 6, my2 - 3, XC - QW - 12, 'start'); });
+        // SQ → acesso à memória
+        q += wire([[xQ + QW, my2 + 6], [xQ + QW + 20, my2 + 6], [xQ + QW + 20, my + 8]]);
+        for (let k = 0; k < dcN; ++k) {
+          const bx = xX0 + (1 + k) * XC, x0 = k === 0 ? bx + QW : bx + BAR;
+          if (k > 0) q += preg(bx, y, BAR, h, 'lsu');
+          q += label((x0 + bx + XC) / 2, y + 11, `D-cache ${k + 1}`, 'unit');
+          const it = L.dcache.filter((o) => Math.min(o.k, dcN - 1) === k);
+          if (it[0]) q += ins(it[0].x, (x0 + bx + XC) / 2, my - 3, bx + XC - x0 - 10);
+          q += arrow(x0, my + 6, k < dcN - 1 ? bx + XC - 1 : xW - 1, my + 6);
         }
-        g += arrow(xDc + nDc * (wDc + 8) - 8, y + ROW / 2, xWB - 3, y + ROW / 2, 'faint');
-        fuSvg += comp('lsu', sel, g, 'Unidade de load/store');
+        s += comp('lsu', sel, q, 'Unidade de load/store');
       }
     });
-    s += fuSvg;
 
-    // ---- Write-back
-    const wbH = fuH;
-    let wb = `<rect class="ma-wb" x="${xWB}" y="${TOP}" width="12" height="${wbH}" rx="3"/>`;
-    L.wb.slice(0, Math.max(cfg.ww, 6)).forEach((x, i) => { wb += chip(x, xWB + 18, TOP + 4 + i * (CHIP_H + 6), 66); });
-    wb += label(xWB + 50, TOP + wbH + 18, `${L.wb.length}/${cfg.ww} neste ciclo`, 'tiny');
-    s += comp('wb', sel, wb, 'Write-back');
+    // ---- write-back: cada resultado aparece na linha da unidade que o produziu
+    g = preg(xW, TOP + 4, BAR, Math.max(fuH - 10, 20), 'wb');
+    const kindOf = { M: 'mul', A: 'alu', B: 'br', D: 'div', L: 'lq', S: 'lq' };
+    const usedRow = new Set();
+    const extra = [];
+    for (const x of L.wb) {
+      const i = rows.findIndex((r, j) => r.kind === kindOf[x.fu] && !usedRow.has(j));
+      if (i >= 0) { usedRow.add(i); g += ins(x, xW + BAR + 6, rowMid(i) - 3, 110, 'start'); } else extra.push(x);
+    }
+    extra.forEach((x, j) => { g += ins(x, xW + BAR + 6, TOP + fuH + 14 + j * 16, 110, 'start'); });
+    s += comp('wb', sel, g, 'Write-back');
 
-    // ---- Commit (coluna C): quem saiu do ROB neste ciclo
-    let cm = `<rect class="ma-commit" x="${xC}" y="${TOP}" width="128" height="${commitH}" rx="4"/>`;
-    cm += label(xC + 64, TOP + 16, `Commit (${L.commit.length}/${cfg.cw})`, 'small');
-    L.commit.slice(0, 6).forEach((x, i) => { cm += chip(x, xC + 8, TOP + 24 + i * (CHIP_H + 4), 112); });
-    if (!L.commit.length) cm += label(xC + 64, TOP + 40, 'nenhum neste ciclo', 'tiny');
-    cm += label(xC + 64, TOP + commitH + 14, 'atualiza o estado', 'tiny muted') + label(xC + 64, TOP + commitH + 26, 'arquitetural (x1…xN)', 'tiny muted');
+    // ---- commit + ROB (a ordem do programa é restaurada aqui)
+    const cH = Math.max(3, Math.min(cfg.cw, 6)) * 17 + 26;
+    g = `<rect class="ma-commit" x="${xC}" y="${TOP}" width="132" height="${cH}"/>`;
+    g += label(xC + 66, TOP + 16, `Efetivadas ${L.commit.length}/${cfg.cw}`, 'unit');
+    L.commit.slice(0, 6).forEach((x, i) => { g += ins(x, xC + 66, TOP + 36 + i * 17, 124); });
+    if (!L.commit.length) g += label(xC + 66, TOP + 40, 'nenhuma neste ciclo', 'tiny');
+    s += comp('commit', sel, g, 'Commit');
 
-    // ---- ROB: faixa horizontal do despacho (P) até o commit (C)
-    const robL = xIW - 6, robR = xC + 128;
-    const ents = [...L.rob].sort((a, b) => ((a.slot - ctx.snap.res.rob.head + cfg.robs) % cfg.robs) - ((b.slot - ctx.snap.res.rob.head + cfg.robs) % cfg.robs));
-    const CW = 70, fit = Math.floor((robR - robL - 70) / (CW + 4));
-    let rb = `<rect class="ma-rob" x="${robL}" y="${robY}" width="${robR - robL}" height="${ROBH}" rx="5"/>`;
-    rb += `<text class="ma-label small" x="${robL + 8}" y="${robY - 7}" text-anchor="start">Reorder buffer (ROB) · ${ctx.snap.res.rob.busy}/${cfg.robs} entradas · a instrução fica aqui do despacho (P) até o commit (C)</text>`;
-    ents.slice(0, fit).forEach((e, i) => {
+    // ---- ROB embaixo do diagrama: as instruções em ordem de programa e o estado de cada uma
+    const ents = [...L.rob].sort((a, b) => ((a.slot - snap.res.rob.head + cfg.robs) % cfg.robs) - ((b.slot - snap.res.rob.head + cfg.robs) % cfg.robs));
+    const robL = xF, robR = xC + 132, RCW = 92, RCH = 36;
+    const perRow = Math.max(1, Math.floor((robR - robL - 12) / (RCW + 4)));
+    const shown = ents.slice(0, perRow * ROB_ROWS);
+    g = `<rect class="ma-rob" x="${robL}" y="${robY}" width="${robR - robL}" height="${robH}"/>`;
+    g += `<text class="ma-label unit" x="${robL + 8}" y="${robY - 8}" text-anchor="start">Reorder buffer (ROB) · ${snap.res.rob.busy}/${cfg.robs} entradas</text>`;
+    g += label(robR - 120, robY - 8, 'cauda (mais nova)  ←  ordem do programa  ←  cabeça (mais antiga)', 'tiny', 'end');
+    shown.forEach((e, i) => {
       const x = ctx.byN.get(e.n);
-      const cx = robR - 8 - (i + 1) * (CW + 4) + 4;
-      if (x) rb += `<g class="ma-robent ${e.cplt ? 'done' : 'run'}">` + chip(x, cx, robY + 7, CW, e.cplt ? ' ✓' : '') + '</g>';
+      const t = x ? x.t : [];
+      const st = e.cplt ? 'done' : t[I] != null && t[I] <= snap.cycle ? 'exec' : 'wait';
+      const txt = { done: 'concluída ✓', exec: 'executando', wait: 'na janela' }[st];
+      const row = Math.floor(i / perRow), col = i % perRow;
+      const cx = robR - 6 - (col + 1) * (RCW + 4) + 4, cy = robY + 6 + row * (RCH + 6);
+      g += `<g class="ma-robcell ${st}${i === 0 ? ' head' : ''}" data-n="${e.n}"><rect x="${cx}" y="${cy}" width="${RCW}" height="${RCH}" rx="4"/>`
+        + `<title>#${e.n} ${esc(x ? x.op + ' ' + x.args : '')} · entrada ${e.slot} do ROB · ${txt}</title></g>`;
+      if (x) g += ins(x, cx + RCW / 2, cy + 15, RCW - 6);
+      g += `<text class="ma-label tiny" x="${cx + RCW / 2}" y="${cy + 30}" text-anchor="middle">${txt}</text>`;
+      if (i === 0) g += `<text class="ma-label strong" x="${cx + RCW / 2}" y="${robY + robH + 14}" text-anchor="middle">▲ cabeça</text>`;
     });
-    if (ents.length > fit) rb += `<text class="ma-label tiny" x="${robL + 30}" y="${robY + 22}">+${ents.length - fit}</text><text class="ma-label tiny" x="${robL + 30}" y="${robY + 34}">mais novas</text>`;
-    if (ents.length) rb += label(robR - 8 - (CW + 4) / 2, robY + ROBH + 12, 'cabeça (mais antiga)', 'tiny');
-    if (ents.length > 1) rb += label(robR - 8 - Math.min(ents.length, fit) * (CW + 4) + CW / 2, robY + ROBH + 12, 'cauda', 'tiny');
-    // ① aloca no despacho · ② marca concluída no write-back · ③ retira pela cabeça no commit
-    const xa = xIW - 8;
-    rb += `<polyline class="ma-wire rob" points="${xa},${fy + fh / 2} ${xa},${robY - 2}" fill="none" marker-end="url(#ma-arr)"/>`;
-    rb += `<text class="ma-label tiny rob" x="${xa + 5}" y="${robY - 22}" text-anchor="start">① aloca no despacho (P)</text>`;
-    const xw = xWB + 60;
-    rb += `<polyline class="ma-wire rob" points="${xw},${TOP + wbH + 24} ${xw},${robY - 2}" fill="none" marker-end="url(#ma-arr)"/>`;
-    rb += `<text class="ma-label tiny rob" x="${xw - 4}" y="${robY - 22}" text-anchor="end">② marca concluída (W)</text>`;
-    const xr = xC + 64;
-    rb += `<polyline class="ma-wire rob" points="${xr},${robY} ${xr},${TOP + commitH + 32}" fill="none" marker-end="url(#ma-arr)"/>`;
-    rb += `<text class="ma-label tiny rob" x="${xr + 4}" y="${robY - 22}" text-anchor="start">③ retira</text>`;
-    s += comp('commit', sel, cm + rb, 'Reorder buffer e commit');
+    if (!ents.length) g += label((robL + robR) / 2, robY + 24, 'ROB vazio', 'tiny');
+    if (ents.length > shown.length) g += label(robL + 10, robY + robH - 8, `+${ents.length - shown.length} mais novas`, 'tiny strong', 'start');
+    // a cabeça do ROB é quem pode fazer commit
+    const hx = robR - 6 - (RCW + 4) / 2 - 2;
+    g += arrow(hx, robY - 16, hx, TOP + cH + 3);
+    // legenda
+    const lgY = robY + robH + 16;
+    [['wait', 'esperando operandos/unidade (na janela)'], ['exec', 'emitida, executando'], ['done', 'concluída: pode fazer commit quando chegar à cabeça']].forEach(([c, t], i) => {
+      const lx = robL + i * 290;
+      g += `<g class="ma-robcell ${c}"><rect x="${lx}" y="${lgY - 9}" width="14" height="11" rx="2"/></g>` + label(lx + 20, lgY, t, 'tiny', 'start');
+    });
+    s += comp('rob', sel, g, 'Reorder buffer (ROB)');
 
-    // ---- Banco de registradores
-    const rx = 40, rw = 236, rh = RH_;
-    const prfBusy = ctx.snap.res.prf.busy;
-    let rg = `<rect class="ma-regs" x="${rx}" y="${regsY}" width="${rw}" height="${rh}" rx="5"/>`;
-    rg += `<text class="ma-regs-t" x="${rx + rw / 2}" y="${regsY + 22}">Registradores</text>`;
-    rg += `<text class="ma-regs-s" x="${rx + rw / 2}" y="${regsY + 42}">x1…x${cfg.lregs} → P1…P${cfg.pregs}</text>`;
-    rg += `<text class="ma-regs-s" x="${rx + rw / 2}" y="${regsY + 60}">${prfBusy}/${cfg.pregs} físicos alocados</text>`;
-    const pend = ctx.snap.prf.filter((p) => p.busy && p.qi).length;
-    rg += `<text class="ma-regs-s" x="${rx + rw / 2}" y="${regsY + 77}">${pend} esperando resultado</text>`;
-    s += comp('regs', sel, rg, 'Banco de registradores e renomeação');
-    // barramento de resultados: W → registradores e janela
-    s += `<polyline class="ma-wire bus" points="${xWB + 6},${TOP + wbH} ${xWB + 6},${busY} ${rx + 60},${busY} ${rx + 60},${regsY - 2}" fill="none" marker-end="url(#ma-arr)"/>`;
-    s += `<polyline class="ma-wire bus" points="${xIW + iwW / 2},${busY} ${xIW + iwW / 2},${iwY + iwH + 34}" fill="none" marker-end="url(#ma-arr)"/>`;
-    s += label((xFU + xWB) / 2, busY - 5, 'barramento de resultados (acorda instruções dependentes na janela)', 'tiny muted');
-    s += `<polyline class="ma-wire" points="${rx + rw - 30},${regsY} ${rx + rw - 30},${busY - 14} ${xIss - 8},${busY - 14} ${xIss - 8},${busBot - 6} ${xIss - 2},${busBot - 6}" fill="none" marker-end="url(#ma-arr)"/>`;
-    s += label(rx + rw - 24, busY - 18, 'leitura de operandos', 'tiny muted', 'start');
+    // ---- banco de registradores e caminhos de volta
+    const prfBusy = snap.res.prf.busy;
+    g = `<rect class="ma-regs" x="${xR}" y="${regsY}" width="${wR}" height="${regsH}"/>`;
+    for (let i = 1; i < 4; ++i) g += `<line class="ma-regs-div" x1="${xR}" y1="${regsY + (i * regsH) / 4}" x2="${xR + 14}" y2="${regsY + (i * regsH) / 4}"/>`;
+    g += `<line class="ma-regs-div" x1="${xR + 14}" y1="${regsY}" x2="${xR + 14}" y2="${regsY + regsH}"/>`;
+    g += `<text class="ma-regs-t" x="${xR + 14 + (wR - 14) / 2}" y="${regsY + 24}">Regs</text>`;
+    g += `<text class="ma-regs-s" x="${xR + 14 + (wR - 14) / 2}" y="${regsY + 42}">x1…x${cfg.lregs} → P1…P${cfg.pregs}</text>`;
+    g += `<text class="ma-regs-s" x="${xR + 14 + (wR - 14) / 2}" y="${regsY + 58}">${prfBusy}/${cfg.pregs} físicos em uso</text>`;
+    s += comp('regs', sel, g, 'Banco de registradores e renomeação');
+    // leitura de operandos (Regs → emissão)
+    s += `<line class="ma-wire" x1="${xR + wR}" y1="${opY}" x2="${xIss}" y2="${opY}"/>`;
+    s += `<circle class="ma-dot" cx="${xIss}" cy="${opY}" r="2.5"/>`;
+    s += label((xR + wR + xIss) / 2, opY - 5, 'leitura de operandos', 'tiny');
+    // resultados (W → Regs e janela)
+    s += wire([[xW + BAR / 2, TOP + Math.max(fuH - 6, 24)], [xW + BAR / 2, loopY], [xR - 18, loopY], [xR - 18, opY], [xR - 1, opY]]);
+    s += wire([[xIW + iwW / 2, loopY], [xIW + iwW / 2, TOP + FH + 34]]);
+    s += `<circle class="ma-dot" cx="${xIW + iwW / 2}" cy="${loopY}" r="2.5"/>`;
+    s += label((xIss + xW) / 2, loopY - 5, 'resultados (write-back): atualizam os registradores e acordam quem espera na janela', 'tiny');
     s += '</svg>';
     return s;
   }
@@ -312,7 +367,7 @@
   // ---------------------------------------------------------------------------
   // Painel de detalhes de cada componente
   // ---------------------------------------------------------------------------
-  const ins = (x) => x ? `<span class="mono" data-n="${x.n}">#${x.n} ${esc(x.op)} ${esc(x.args)}</span>` : '';
+  const insH = (x) => x ? `<span class="mono" data-n="${x.n}">#${x.n} ${esc(x.op)} ${esc(x.args)}</span>` : '';
   const list = (items, fn, empty) => items.length
     ? `<table class="mini"><tbody>${items.map(fn).join('')}</tbody></table>` : `<div class="empty">${empty}</div>`;
 
@@ -327,7 +382,8 @@
     br: ['Unidade de desvio', 'Verifica BEQ/BNE. No FREESS os desvios são sempre previstos como tomados.'],
     lsu: ['Unidade de load/store', 'Calcula o endereço efetivo e coloca a instrução na fila de loads (LQ, {lqs} entradas) ou de stores (SQ, {sqs} entradas). Os loads acessam a cache de dados em <b>{llat}</b> ciclo(s).'],
     wb: ['Write-back', 'Até <b>{ww}</b> resultados por ciclo são escritos nos registradores físicos e enviados pelo barramento de resultados, acordando as instruções que dependem deles.'],
-    commit: ['Reorder buffer e commit', 'O ROB ({robs} entradas) guarda as instruções na ordem do programa. Até <b>{cw}</b> instruções por ciclo saem pela cabeça, e só depois de concluídas. Ao efetivar, o registrador físico antigo do destino é liberado.'],
+    rob: ['Reorder buffer (ROB)', 'Guarda as instruções na ordem do programa ({robs} entradas). Cada uma entra no despacho (P), é marcada como concluída no write-back (W) e só sai pela cabeça, em ordem, no commit (C). Por isso instruções rápidas esperam as lentas.'],
+    commit: ['Commit e reorder buffer (ROB)', 'O ROB ({robs} entradas) guarda as instruções na ordem do programa. Até <b>{cw}</b> instruções por ciclo saem pela cabeça, e só depois de concluídas. Ao efetivar, o registrador físico antigo do destino é liberado.'],
     regs: ['Banco de registradores e renomeação', 'A tabela de mapeamento diz em qual registrador físico está o valor mais recente de cada registrador lógico.'],
   };
   function fill(txt, cfg) {
@@ -335,43 +391,45 @@
   }
 
   function detail(id, ctx, panels) {
+    if (!id) return null;
     const { S, snap } = ctx;
     const cfg = S.header.config, now = snap.cycle;
     const L = locate(ctx);
     const [title, info] = INFO[id] || [id, ''];
     let body = '';
-    const stageRow = (o, n, what) => `<tr data-n="${o.x.n}"><td>${ins(o.x)}</td><td>${o.k >= n ? 'terminou, esperando write-back' : `${what} ${Math.min(o.k, n - 1) + 1} de ${n}`}</td><td class="muted">desde o ciclo ${o.x.t[X]}</td></tr>`;
+    const stageRow = (o, n, what) => `<tr data-n="${o.x.n}"><td>${insH(o.x)}</td><td>${o.k >= n ? 'terminou, esperando write-back' : `${what} ${Math.min(o.k, n - 1) + 1} de ${n}`}</td><td class="muted">desde o ciclo ${o.x.t[X]}</td></tr>`;
     switch (id) {
       case 'fetch':
-        body = `<h3>Na fila de busca (${L.fetch.length})</h3>` + list(L.fetch, (x) => `<tr data-n="${x.n}"><td>${ins(x)}</td><td class="muted">PC ${x.pc}${x.t[F] === now ? ' · buscada agora' : ` · buscada no ciclo ${x.t[F]}`}${x.fu === 'B' ? ' · previsto tomado' : ''}</td></tr>`, 'Fila vazia neste ciclo.');
+        body = `<h3>Na fila de busca (${L.fetch.length})</h3>` + list(L.fetch, (x) => `<tr data-n="${x.n}"><td>${insH(x)}</td><td class="muted">PC ${x.pc}${x.t[F] === now ? ' · buscada agora' : ` · buscada no ciclo ${x.t[F]}`}${x.fu === 'B' ? ' · previsto tomado' : ''}</td></tr>`, 'Fila vazia neste ciclo.');
         break;
       case 'decode':
-        body = `<h3>Em decodificação (${L.decode.length})</h3>` + list(L.decode, (x) => `<tr data-n="${x.n}"><td>${ins(x)}</td><td>${x.pd != null && x.rd > 0 ? `x${x.rd} → <b>P${x.pd}</b>${x.pold != null ? ` <span class="muted">(antes P${x.pold})</span>` : ''}` : '<span class="muted">sem destino</span>'}</td></tr>`, 'Nenhuma instrução neste estágio.');
-        if (L.dispatch.length) body += `<h3>Despachadas para a janela neste ciclo</h3>` + list(L.dispatch, (x) => `<tr data-n="${x.n}"><td>${ins(x)}</td><td class="muted">ROB ${x.robn ?? '—'}</td></tr>`, '');
+        body = `<h3>Em decodificação (${L.decode.length})</h3>` + list(L.decode, (x) => `<tr data-n="${x.n}"><td>${insH(x)}</td><td>${x.pd != null && x.rd > 0 ? `x${x.rd} → <b>P${x.pd}</b>${x.pold != null ? ` <span class="muted">(antes P${x.pold})</span>` : ''}` : '<span class="muted">sem destino</span>'}</td></tr>`, 'Nenhuma instrução neste estágio.');
+        if (L.dispatch.length) body += `<h3>Despachadas para a janela neste ciclo</h3>` + list(L.dispatch, (x) => `<tr data-n="${x.n}"><td>${insH(x)}</td><td class="muted">ROB ${x.robn ?? '—'}</td></tr>`, '');
         break;
       case 'iw': body = panels.iw; break;
       case 'issue':
-        body = `<h3>Emitidas neste ciclo (${L.issue.length}/${cfg.iw})</h3>` + list(L.issue, (x) => `<tr data-n="${x.n}"><td>${ins(x)}</td><td class="muted">para a unidade ${esc(x.fu)}</td></tr>`, 'Nenhuma instrução emitida neste ciclo.');
+        body = `<h3>Emitidas neste ciclo (${L.issue.length}/${cfg.iw})</h3>` + list(L.issue, (x) => `<tr data-n="${x.n}"><td>${insH(x)}</td><td class="muted">para a unidade ${esc(x.fu)}</td></tr>`, 'Nenhuma instrução emitida neste ciclo.');
         break;
       case 'mul': body = `<h3>Em execução</h3>` + list(L.mul, (o) => stageRow(o, Math.max(1, cfg.mlat), 'estágio'), 'Multiplicador ocioso.'); break;
       case 'div': body = `<h3>Em execução</h3>` + list(L.div, (o) => stageRow(o, Math.max(1, cfg.dlat), 'estágio'), 'Divisor ocioso.'); break;
-      case 'alu': body = `<h3>Executando neste ciclo</h3>` + list(L.alu, (o) => `<tr data-n="${o.x.n}"><td>${ins(o.x)}</td><td class="muted">resultado em P${o.x.pd ?? '—'}</td></tr>`, 'Todas as ALUs livres.'); break;
-      case 'br': body = `<h3>Executando neste ciclo</h3>` + list(L.br, (o) => `<tr data-n="${o.x.n}"><td>${ins(o.x)}</td></tr>`, 'Unidade de desvio livre.'); break;
+      case 'alu': body = `<h3>Executando neste ciclo</h3>` + list(L.alu, (o) => `<tr data-n="${o.x.n}"><td>${insH(o.x)}</td><td class="muted">resultado em P${o.x.pd ?? '—'}</td></tr>`, 'Todas as ALUs livres.'); break;
+      case 'br': body = `<h3>Executando neste ciclo</h3>` + list(L.br, (o) => `<tr data-n="${o.x.n}"><td>${insH(o.x)}</td></tr>`, 'Unidade de desvio livre.'); break;
       case 'lsu':
-        body = `<h3>Cálculo de endereço neste ciclo</h3>` + list(L.agu, (o) => `<tr data-n="${o.x.n}"><td>${ins(o.x)}</td></tr>`, 'Nenhum.')
+        body = `<h3>Cálculo de endereço neste ciclo</h3>` + list(L.agu, (o) => `<tr data-n="${o.x.n}"><td>${insH(o.x)}</td></tr>`, 'Nenhum.')
           + `<h3>Acessando a cache de dados</h3>` + list(L.dcache, (o) => stageRow(o, Math.max(1, cfg.llat), 'D-cache'), 'Nenhum load acessando a memória.')
           + panels.lsq;
         break;
       case 'wb':
-        body = `<h3>Write-back neste ciclo (${L.wb.length}/${cfg.ww})</h3>` + list(L.wb, (x) => `<tr data-n="${x.n}"><td>${ins(x)}</td><td>${x.pd != null ? `<b>P${x.pd}</b> fica pronto` : '<span class="muted">sem registrador de destino</span>'}</td></tr>`, 'Nenhum resultado escrito neste ciclo.');
+        body = `<h3>Write-back neste ciclo (${L.wb.length}/${cfg.ww})</h3>` + list(L.wb, (x) => `<tr data-n="${x.n}"><td>${insH(x)}</td><td>${x.pd != null ? `<b>P${x.pd}</b> fica pronto` : '<span class="muted">sem registrador de destino</span>'}</td></tr>`, 'Nenhum resultado escrito neste ciclo.');
         break;
       case 'commit':
-        body = `<h3>Efetivadas neste ciclo (${L.commit.length}/${cfg.cw})</h3>` + list(L.commit, (x) => `<tr data-n="${x.n}"><td>${ins(x)}</td><td>${x.pold != null ? `libera <b>P${x.pold}</b>` : ''}</td></tr>`, 'Nenhuma instrução efetivada neste ciclo.')
+        body = `<h3>Efetivadas neste ciclo (${L.commit.length}/${cfg.cw})</h3>` + list(L.commit, (x) => `<tr data-n="${x.n}"><td>${insH(x)}</td><td>${x.pold != null ? `libera <b>P${x.pold}</b>` : ''}</td></tr>`, 'Nenhuma instrução efetivada neste ciclo.')
           + `<h3>Conteúdo do ROB</h3>` + panels.rob;
         break;
+      case 'rob': body = panels.rob; break;
       case 'regs': body = `<h3>Tabela de mapeamento</h3>${panels.rat}<h3>Registradores físicos</h3>${panels.prf}`; break;
     }
-    return `<div class="ma-detail-head"><h2>${esc(title)} <span class="muted">· ciclo ${now}</span></h2></div><p class="hint">${fill(info, cfg)}</p>${body}`;
+    return { title: `${title} · ciclo ${now}`, html: `<p class="hint">${fill(info, cfg)}</p>${body}` };
   }
 
   window.Microarch = { render, detail };

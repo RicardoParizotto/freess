@@ -93,7 +93,7 @@
     focus: null,         // instrução destacada (n)
     pinned: null,
     playing: null,
-    comp: 'iw',          // componente selecionado no diagrama
+    comp: null,          // componente aberto na janela de detalhes
     depFilters: { RAW: true, WAR: true, WAW: true },
   };
   const lregs = () => +(state.params.lregs ?? ALL_PARAMS.lregs.def);
@@ -310,6 +310,7 @@ loop:  lw   x3, 0(x4)      # carrega b[i]
   function showView(v) {
     $('#view-prog').classList.toggle('hidden', v !== 'prog');
     $('#view-sim').classList.toggle('hidden', v !== 'sim');
+    if (v !== 'sim') { state.comp = null; $('#ma-win').hidden = true; }
     $('#tab-prog').classList.toggle('active', v === 'prog');
     $('#tab-sim').classList.toggle('active', v === 'sim');
     $('#tab-prog').setAttribute('aria-selected', v === 'prog');
@@ -420,7 +421,7 @@ loop:  lw   x3, 0(x4)      # carrega b[i]
     else if (e.key === 'Home') { e.preventDefault(); go(0); }
     else if (e.key === 'End') { e.preventDefault(); go(Infinity); }
     else if (e.key === ' ') { e.preventDefault(); play(); }
-    else if (e.key === 'Escape') { state.pinned = null; renderDeps(); setFocus(null); }
+    else if (e.key === 'Escape') { $('#panel-menu').open = false; closeComp(); state.pinned = null; renderDeps(); setFocus(null); }
   });
 
   // ======================================================================
@@ -722,15 +723,68 @@ loop:  lw   x3, 0(x4)      # carrega b[i]
       rat: cloneHtml('#rat'),
       prf: cloneHtml('#prf') + `<div class="legend small"><span class="chip free">livre</span><span class="chip wait">esperando valor</span><span class="chip ready">valor pronto</span></div>`,
     };
-    $('#ma-detail').innerHTML = Microarch.detail(state.comp, ctx, panels);
+    const d = Microarch.detail(state.comp, ctx, panels);
+    const win = $('#ma-win');
+    if (d) {
+      $('#ma-win-title').textContent = d.title;
+      const body = $('#ma-win-body'), sc = body.scrollTop;
+      body.innerHTML = d.html; body.scrollTop = sc;
+    }
+    win.hidden = !d;
   }
   function selectComp(id) {
     if (!id) return;
-    state.comp = id;
+    state.comp = state.comp === id && !$('#ma-win').hidden ? null : id;
     const S = state.sim, snap = S.cycles[state.cur];
     renderMicro(S, snap, state.cur > 0 ? S.cycles[state.cur - 1] : null, new Map(snap.instr.map((x) => [x.n, x])));
     applyFocus();
   }
+  function closeComp() { if (state.comp) selectComp(state.comp); }
+  $('#ma-win-close').onclick = closeComp;
+  // a janela pode ser arrastada pelo título
+  $('#ma-win-head').addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    const win = $('#ma-win'), r = win.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+    const move = (ev) => {
+      win.style.left = Math.max(0, Math.min(innerWidth - 80, ev.clientX - dx)) + 'px';
+      win.style.top = Math.max(0, Math.min(innerHeight - 40, ev.clientY - dy)) + 'px';
+      win.style.right = 'auto';
+    };
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
+    addEventListener('pointermove', move); addEventListener('pointerup', up);
+  });
+
+  // --- painéis opcionais (menu "Painéis") -------------------------------------
+  const PANELS = [
+    ['pipe', 'Diagrama do pipeline', 'tabela F D P I X W C e linha do tempo', true],
+    ['events', 'O que aconteceu no ciclo', 'eventos e bloqueios explicados', true],
+    ['deps', 'Dependências', 'RAW, WAR, WAW e o que segura o commit', false],
+    ['rename', 'Renomeação de registradores', 'tabela de mapeamento e registradores físicos', false],
+    ['iw', 'Janela de instruções', 'operandos de cada entrada', false],
+    ['rob', 'Reorder buffer (ROB)', 'todas as entradas, da cabeça à cauda', false],
+    ['lsq', 'Filas de load / store', 'LQ e SQ com endereços', false],
+    ['fus', 'Unidades funcionais', 'quem ocupa cada unidade', false],
+    ['occupancy', 'Ocupação dos recursos', 'barras de uso e bloqueios', false],
+    ['raw', 'Saída original do FREESS', 'texto do simulador, em inglês', false],
+  ];
+  state.panels = Object.assign(Object.fromEntries(PANELS.map(([k, , , on]) => [k, on])), store.get('panels') || {});
+  function applyPanels() {
+    $$('#view-sim [data-panel]').forEach((el) => el.classList.toggle('hidden', !state.panels[el.dataset.panel]));
+    $$('#panel-list input').forEach((cb) => { cb.checked = !!state.panels[cb.dataset.p]; });
+  }
+  $('#panel-list').innerHTML = PANELS.map(([k, name, desc]) => `<label><input type="checkbox" data-p="${k}"><span>${name}<small>${desc}</small></span></label>`).join('')
+    + '<div class="menu-actions"><button class="ghost small" data-act="min">Só o essencial</button><button class="ghost small" data-act="all">Mostrar tudo</button></div>';
+  $('#panel-list').addEventListener('change', (e) => {
+    const cb = e.target.closest('input[data-p]'); if (!cb) return;
+    state.panels[cb.dataset.p] = cb.checked; store.set('panels', state.panels); applyPanels();
+  });
+  $('#panel-list').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-act]'); if (!b) return;
+    PANELS.forEach(([k, , , on]) => { state.panels[k] = b.dataset.act === 'all' ? true : on; });
+    store.set('panels', state.panels); applyPanels();
+  });
+  document.addEventListener('click', (e) => { const m = $('#panel-menu'); if (m.open && !m.contains(e.target)) m.open = false; });
+  applyPanels();
   $('#ma').addEventListener('click', (e) => { const g = e.target.closest('[data-comp]'); if (g) selectComp(g.dataset.comp); });
   $('#ma').addEventListener('keydown', (e) => {
     const g = e.target.closest('[data-comp]');
@@ -759,26 +813,27 @@ loop:  lw   x3, 0(x4)      # carrega b[i]
   function setFocus(n) { state.focus = n; applyFocus(); }
   function applyFocus() {
     const n = state.pinned ?? state.focus;
-    $$('#view-sim .hl').forEach((el) => el.classList.remove('hl'));
+    $$('#view-sim .hl, #ma-win .hl').forEach((el) => el.classList.remove('hl'));
     $$('#dep-graph .on').forEach((el) => el.classList.remove('on'));
     $('#dep-graph').classList.toggle('has-focus', n != null);
     if (n == null) return;
-    $$(`#view-sim [data-n="${n}"]`).forEach((el) => el.classList.add('hl'));
+    $$(`#view-sim [data-n="${n}"], #ma-win [data-n="${n}"]`).forEach((el) => el.classList.add('hl'));
     $$(`#dep-graph .dep-n${n}`).forEach((el) => el.classList.add('on'));
   }
   function togglePin(n) { state.pinned = state.pinned === n ? null : n; renderDeps(); applyFocus(); }
-  const simView = $('#view-sim');
-  simView.addEventListener('mouseover', (e) => {
-    const el = e.target.closest('[data-n]');
-    const n = el ? +el.dataset.n : null;
-    if (n !== state.focus) setFocus(n);
-  });
-  simView.addEventListener('mouseleave', () => setFocus(null));
-  simView.addEventListener('click', (e) => {
-    if (e.target.closest('#pipe')) return;
-    const el = e.target.closest('[data-n]');
-    if (el) togglePin(+el.dataset.n);
-  });
+  for (const root of [$('#view-sim'), $('#ma-win')]) {
+    root.addEventListener('mouseover', (e) => {
+      const el = e.target.closest('[data-n]');
+      const n = el ? +el.dataset.n : null;
+      if (n !== state.focus) setFocus(n);
+    });
+    root.addEventListener('mouseleave', () => setFocus(null));
+    root.addEventListener('click', (e) => {
+      if (e.target.closest('#pipe')) return;
+      const el = e.target.closest('[data-n]');
+      if (el) togglePin(+el.dataset.n);
+    });
+  }
 
   // ======================================================================
   // Inicialização

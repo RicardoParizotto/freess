@@ -101,6 +101,7 @@ select, input[type=number], input[type=text] {
 
 /* ---------------------------------------------------------------- layout */
 .view { padding: 18px 20px 40px; max-width: 1600px; margin: 0 auto; }
+#view-sim > * + * { margin-top: 16px; }
 #view-prog { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); gap: 18px; align-items: start; }
 .side { display: flex; flex-direction: column; gap: 18px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
@@ -109,6 +110,9 @@ select, input[type=number], input[type=text] {
 .hint { color: var(--muted); font-size: 12.5px; margin: 4px 0 10px; }
 .table-scroll { overflow-x: auto; max-width: 100%; }
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+.panels { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 16px; margin-top: 16px; align-items: start; }
+.panels:not(:has(> :not(.hidden))) { display: none; }
+.panels > .wide { grid-column: 1 / -1; }
 .span2 { grid-column: span 2; }
 .span3 { grid-column: span 3; }
 details > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; }
@@ -333,10 +337,11 @@ dialog .close { float: right; }
 /* ---------------------------------------------------------------- microarquitetura */
 :root {
   --ma-fetch: #cdeccf; --ma-fetch-s: #5bb562; --ma-fq: #4a57b8; --ma-dec: #e9eaee; --ma-dec-s: #8a8f9c;
-  --ma-iw: #3fe0e6; --ma-iw-s: #0b7f86; --ma-iwslot: #a8f2f4;
+  --ma-iw: #3ff3f3; --ma-iw-s: #0b7f86; --ma-iwslot: #a8f2f4;
   --ma-mul: #8d2a91; --ma-alu: #8d2a91; --ma-lsu: #f03ef0; --ma-unit-fill: #f6e6f7; --ma-lsu-fill: #fde3fd;
   --ma-regs: #e8302c; --ma-regs-ink: #ffffff; --ma-wb: #5a2d86; --ma-rob: #eef1f7; --ma-rob-s: #5b6478;
   --ma-wire: #3d4350; --ma-chip: #ffffff; --ma-chip-ink: #1d2230; --ma-slot: rgba(255,255,255,.35);
+  --ma-parea: #f3f3f4; --ma-preg-s: #1d2230; --ma-ins-bg: rgba(255,255,255,.75); --ma-ins-ink: #1d2230;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -345,6 +350,7 @@ dialog .close { float: right; }
     --ma-unit-fill: #35203a; --ma-lsu-fill: #44203f; --ma-mul: #c66bcb; --ma-alu: #c66bcb; --ma-lsu: #f472f4;
     --ma-regs: #b52a27; --ma-wb: #8a62c4; --ma-rob: #232836; --ma-rob-s: #7c859a;
     --ma-wire: #9aa3b5; --ma-chip: #2b3140; --ma-chip-ink: #e5e8ef; --ma-slot: rgba(0,0,0,.25);
+    --ma-parea: #20242e; --ma-preg-s: #0b0d12; --ma-ins-bg: rgba(20,23,31,.72); --ma-ins-ink: #eef1f6;
   }
 }
 :root[data-theme="dark"] {
@@ -353,65 +359,86 @@ dialog .close { float: right; }
   --ma-unit-fill: #35203a; --ma-lsu-fill: #44203f; --ma-mul: #c66bcb; --ma-alu: #c66bcb; --ma-lsu: #f472f4;
   --ma-regs: #b52a27; --ma-wb: #8a62c4; --ma-rob: #232836; --ma-rob-s: #7c859a;
   --ma-wire: #9aa3b5; --ma-chip: #2b3140; --ma-chip-ink: #e5e8ef; --ma-slot: rgba(0,0,0,.25);
+    --ma-parea: #20242e; --ma-preg-s: #0b0d12; --ma-ins-bg: rgba(20,23,31,.72); --ma-ins-ink: #eef1f6;
 }
-.ma-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .ma-scroll { overflow-x: auto; }
-svg.ma { width: 100%; max-width: 1400px; min-width: 900px; height: auto; display: block; margin: 0 auto; font-family: var(--sans); }
-.ma-detail { border-top: 1px solid var(--line); padding-top: 12px; }
-.ma-detail > * { max-width: 980px; }
-.ma-detail h2 { font-size: 15px; }
-.ma-detail h3 { margin-top: 12px; }
-.ma-detail table.mini td { white-space: normal; }
+svg.ma { width: 100%; max-width: 1500px; min-width: 980px; height: auto; display: block; margin: 0 auto; font-family: var(--sans); }
 
-.ma-stage rect { fill: var(--card); stroke: var(--accent); stroke-width: 1.2; }
-.ma-stage text { font: 700 15px var(--sans); font-style: italic; fill: var(--ink); text-anchor: middle; }
+.ma-stage rect { fill: var(--card); stroke: var(--ink); stroke-width: 1; }
+.ma-stage text { font: 700 16px var(--sans); font-style: italic; fill: var(--ink); text-anchor: middle; }
 .ma-label { font-size: 11.5px; fill: var(--ink); }
-.ma-label.small { font-size: 12.5px; font-weight: 600; }
 .ma-label.tiny { font-size: 10.5px; fill: var(--muted); }
-.ma-label.muted { fill: var(--muted); font-weight: 400; }
-.ma-vlabel { font: 600 12px var(--sans); fill: var(--ink); text-anchor: middle; }
+.ma-label.unit { font: 700 11px var(--sans); fill: var(--ink); }
+.ma-label.strong { fill: var(--accent); font-weight: 700; }
+.ma-vlabel { font: 700 11px var(--sans); fill: var(--ink); text-anchor: middle; }
 .ma-wire { stroke: var(--ma-wire); stroke-width: 1.3; }
-.ma-wire.faint { opacity: .4; stroke-dasharray: 3 3; }
-.ma-wire.bus { stroke-dasharray: 5 4; opacity: .7; }
+.ma-wire.faint { opacity: .3; }
 .ma-arrhead { fill: var(--ma-wire); }
+.ma-dot { fill: var(--ma-wire); }
+.ma-hit { fill: transparent; }
 .ma-icache { fill: var(--card); stroke: var(--ma-wire); }
-.ma-fetch { fill: var(--ma-fetch); stroke: var(--ma-fetch-s); }
-.ma-fq { fill: var(--ma-fq); }
-.ma-dec { fill: var(--ma-dec); stroke: var(--ma-dec-s); }
-.ma-slot { fill: var(--ma-slot); stroke: rgba(0,0,0,.15); }
-.ma-iw { fill: var(--ma-iw); stroke: var(--ma-iw-s); stroke-width: 1.5; }
-.ma-iwslot { fill: var(--ma-iwslot); stroke: var(--ma-iw-s); stroke-width: .6; }
-.ma-issue { fill: var(--ma-mul); opacity: .85; }
-.ma-unit { stroke-width: 1.6; }
-.ma-unit.mul, .ma-unit.alu { fill: var(--ma-unit-fill); stroke: var(--ma-mul); }
-.ma-unit.lsu { fill: var(--ma-lsu-fill); stroke: var(--ma-lsu); }
-.ma-div { stroke: var(--ma-lsu); stroke-width: 1; }
-.ma-wb { fill: var(--ma-wb); }
-.ma-rob { fill: var(--ma-rob); stroke: var(--ma-rob-s); }
-.ma-regs { fill: var(--ma-regs); }
-.ma-regs-t { font: 700 14px var(--sans); fill: var(--ma-regs-ink); text-anchor: middle; }
-.ma-regs-s { font: 11px var(--mono); fill: var(--ma-regs-ink); text-anchor: middle; opacity: .92; }
-.ma-badge { font: 700 10px var(--sans); fill: var(--accent); text-anchor: middle; }
-.ma-tiny-ok { font: 700 11px var(--sans); fill: var(--ok); }
+.ma-fetch { fill: var(--ma-fetch); stroke: var(--ma-fetch-s); stroke-width: 1.5; }
+.ma-parea { fill: var(--ma-parea); }
+.ma-preg { stroke: var(--ma-preg-s); stroke-width: 1.6; }
+.ma-preg.fq { fill: var(--ma-fq); }
+.ma-preg.dp { fill: var(--ma-dec); }
+.ma-preg.mul, .ma-preg.wb { fill: var(--ma-mul); }
+.ma-preg.lsu { fill: var(--ma-lsu); }
+.ma-preg-div { stroke: var(--ma-preg-s); stroke-width: 1.4; }
+.ma-iw { fill: var(--ma-iw); stroke: var(--ma-preg-s); stroke-width: 2; }
+.ma-iwslot { fill: var(--ma-iw); stroke: var(--ma-preg-s); stroke-width: 1; }
+.ma-commit, .ma-rob { fill: var(--ma-rob); stroke: var(--ma-rob-s); stroke-width: 1.2; }
+.ma-robcell { cursor: pointer; }
+.ma-robcell rect { stroke: var(--line-strong); stroke-width: 1; }
+.ma-robcell.wait rect { fill: var(--w-P); }
+.ma-robcell.exec rect { fill: var(--w-X); }
+.ma-robcell.done rect { fill: var(--chip-ready); stroke: var(--ok); }
+.ma-robcell.head rect { stroke: var(--accent); stroke-width: 2.5; }
+.ma-robcell.hl rect { fill: var(--hl); stroke: #d4b200; stroke-width: 2; }
+.ma-regs { fill: var(--ma-regs); stroke: var(--ma-preg-s); stroke-width: 1.5; }
+.ma-regs-div { stroke: var(--ma-preg-s); stroke-width: 1.2; }
+.ma-regs-t { font: 700 15px var(--sans); fill: var(--ma-regs-ink); text-anchor: middle; }
+.ma-regs-s { font: 10.5px var(--mono); fill: var(--ma-regs-ink); text-anchor: middle; }
 
-.ma-chip rect { fill: var(--ma-chip); stroke: var(--line-strong); }
-.ma-chip text { font: 600 11.5px var(--mono); fill: var(--ma-chip-ink); text-anchor: middle; pointer-events: none; }
-.ma-chip.ma-fu-M rect, .ma-chip.ma-fu-D rect { stroke: var(--ma-mul); stroke-width: 1.4; }
-.ma-chip.ma-fu-L rect, .ma-chip.ma-fu-S rect { stroke: var(--ma-lsu); stroke-width: 1.4; }
-.ma-chip.ma-fu-B rect { stroke: var(--s-I); stroke-width: 1.4; }
-.ma-chip.ma-fu-A rect { stroke: var(--s-W); stroke-width: 1.4; }
-.ma-chip { cursor: pointer; }
-.ma-chip.hl rect { fill: var(--hl); stroke: #d4b200; stroke-width: 2; }
-.ma-chip.hl text { fill: var(--hl-ink); }
+/* instrução dentro de um estágio (como no Ripes) */
+.ma-ins { cursor: pointer; }
+.ma-ins rect { fill: var(--ma-ins-bg); }
+.ma-ins text { font: 700 10.5px var(--mono); fill: var(--ma-ins-ink); pointer-events: none; }
+.ma-ins.hl rect { fill: var(--hl); stroke: #d4b200; stroke-width: 1.5; }
+.ma-ins.hl text { fill: var(--hl-ink); }
 
 .ma-comp { cursor: pointer; outline: none; }
-.ma-comp:hover > rect:not(.ma-slot):not(.ma-iwslot), .ma-comp:focus-visible > rect:not(.ma-slot):not(.ma-iwslot) { filter: brightness(1.06); stroke: var(--accent); stroke-width: 2.5; }
-.ma-comp.sel > rect:not(.ma-slot):not(.ma-iwslot) { stroke: var(--accent); stroke-width: 3; }
+.ma-comp:hover > rect:not(.ma-iwslot):not(.ma-hit), .ma-comp:focus-visible > rect:not(.ma-iwslot):not(.ma-hit) { stroke: var(--accent); stroke-width: 2.5; }
+.ma-comp:hover > .ma-hit { fill: var(--accent-soft); opacity: .5; }
+.ma-comp.sel > rect:not(.ma-iwslot):not(.ma-hit) { stroke: var(--accent); stroke-width: 3; }
 
-@media (max-width: 1100px) {
-  .ma-wrap { grid-template-columns: 1fr; }
-  .ma-detail { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 12px; max-height: none; }
+/* ---------------------------------------------------------------- janela flutuante */
+.float-win {
+  position: fixed; z-index: 40; right: 18px; top: 176px; width: min(580px, calc(100vw - 36px)); max-height: calc(100vh - 196px);
+  display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--radius);
+  box-shadow: 0 12px 40px rgba(0,0,0,.22);
 }
+.float-win[hidden] { display: none; }
+.float-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--line); cursor: move; user-select: none; }
+.float-head h2 { margin-right: auto; font-size: 14.5px; }
+.float-body { overflow: auto; padding: 10px 14px 14px; }
+.float-body h3 { margin-top: 12px; }
+.float-body table.mini td { white-space: normal; }
+
+/* ---------------------------------------------------------------- menu de painéis */
+.panel-menu { position: relative; }
+.panel-menu > summary { list-style: none; }
+.panel-menu > summary::before { content: none; }
+.panel-menu > summary.btn { border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 12px; background: transparent; }
+.panel-menu > summary.btn:hover { border-color: var(--accent); }
+.panel-menu .menu-pop {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: 290px; padding: 8px; background: var(--card);
+  border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: 0 10px 30px rgba(0,0,0,.18);
+}
+.menu-pop label { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.menu-pop label:hover { background: var(--bg); }
+.menu-pop label small { display: block; color: var(--muted); font-size: 11.5px; }
+.menu-pop .menu-actions { display: flex; gap: 6px; justify-content: flex-end; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; }
 
 /* ---------------------------------------------------------------- dependências */
 :root { --dep-raw: #d9453b; --dep-war: #d98a00; --dep-waw: #8655e0; --rob-done: #ccefd9; --rob-block: #f9d9d6; --rob-run: #eef0f4; }
@@ -464,15 +491,3 @@ svg.ma { width: 100%; max-width: 1400px; min-width: 900px; height: auto; display
 .rob-cell.hl { outline: 2px solid #d4b200; background: var(--hl); }
 .rob-head { position: absolute; top: -16px; font-size: 10px; font-weight: 700; color: var(--accent); }
 @media (max-width: 1000px) { .dep-wrap { grid-template-columns: 1fr; } }
-.ma-band.a { fill: transparent; }
-.ma-band.b { fill: var(--bg); opacity: .7; }
-.ma-bandsep { stroke: var(--line-strong); stroke-dasharray: 3 4; }
-.ma-stage rect.st-F { fill: var(--s-F); } .ma-stage rect.st-D { fill: var(--s-D); } .ma-stage rect.st-P { fill: var(--s-P); }
-.ma-stage rect.st-I { fill: var(--s-I); } .ma-stage rect.st-X { fill: var(--s-X); } .ma-stage rect.st-W { fill: var(--s-W); } .ma-stage rect.st-C { fill: var(--s-C); }
-.ma-stage rect { stroke: none; }
-.ma-stage text { fill: #fff; font-style: normal; }
-.ma-commit { fill: var(--ma-rob); stroke: var(--s-C); stroke-width: 1.5; }
-.ma-rob { fill: var(--ma-rob); stroke: var(--accent); stroke-width: 1.8; }
-.ma-robent.done .ma-chip rect { fill: var(--chip-ready); }
-.ma-wire.rob { stroke: var(--accent); stroke-width: 1.6; }
-.ma-label.rob { fill: var(--accent); font-weight: 700; }

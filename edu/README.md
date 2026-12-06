@@ -13,14 +13,15 @@ esta pasta só acrescenta uma interface mais fácil de entender.
 - **Assembly com rótulos** (`loop:` … `bne x1, x0, loop`) em vez de opcodes numéricos,
   com erros explicados e o código de máquina gerado ao lado.
 - **Parâmetros com nomes e explicações**, agrupados (larguras, estruturas, unidades funcionais).
-- **Diagrama da microarquitetura** (como `processor_diagram.png`), gerado a partir da configuração,
-  com as instruções dentro de cada bloco; clique num bloco para ver o conteúdo dele no ciclo.
-- **Dependências e o ROB**: grafo RAW/WAR/WAW, explicação de como cada dependência foi resolvida
-  (espera na janela, renomeação, commit em ordem) e quem está segurando o commit no ciclo.
+- **Diagrama da microarquitetura** no estilo do `processor_diagram.png` original (e do Ripes): estágios
+  F D P I X1…Xn W C no topo, registradores de pipeline como barras e, em cada estágio, a instrução que está nele.
+  Embaixo, o **ROB** com as instruções em ordem de programa e o estado de cada uma (na janela, executando,
+  concluída) até a cabeça. É gerado a partir da configuração; clique num bloco para abrir os detalhes dele numa **janela flutuante**.
+- **Tela enxuta**: por padrão só aparecem o diagrama, o diagrama do pipeline e os eventos do ciclo. O menu
+  **☰ Painéis** liga os painéis extras (dependências, renomeação, janela de instruções, ROB, filas de load/store,
+  unidades funcionais, ocupação e a saída original); a escolha fica salva no navegador.
 - **Navegação ciclo a ciclo** (◀ ▶, barra deslizante, teclado ← → Home End espaço).
 - **Diagrama do pipeline**: a tabela F D P I X W C dos exercícios + linha do tempo colorida.
-- **Painéis** de renomeação, registradores físicos, janela de instruções, ROB, filas de load/store
-  e unidades funcionais; clique numa instrução para acompanhá-la em todos eles.
 - **"O que aconteceu neste ciclo"**: eventos e bloqueios (stalls) explicados em português.
 - **Exercícios prontos**: os exemplos e as provas anteriores de `test/` (gerados por `tools/gen_examples.py`).
 - **Copiar link**: compartilha programa + configuração (útil para o professor enviar exercícios).

@@ -109,61 +109,72 @@
       <input id="slider" type="range" min="0" max="0" value="0" aria-label="Ciclo">
     </div>
     <div class="kpis" id="kpis"></div>
+    <details class="panel-menu" id="panel-menu">
+      <summary class="btn" title="Escolher quais painéis extras aparecem abaixo do diagrama">☰ Painéis</summary>
+      <div class="menu-pop" id="panel-list"></div>
+    </details>
     <button id="btn-edit" class="ghost">✎ Editar programa</button>
   </section>
 
   <section class="card">
     <div class="card-head">
       <h2>Microarquitetura</h2>
-      <span class="hint" style="margin:0">Clique em um bloco para ver o que há nele neste ciclo · clique numa instrução para acompanhá-la</span>
+      <span class="hint" style="margin:0">Clique num bloco para abrir os detalhes dele numa janela · passe o mouse numa instrução para acompanhá-la</span>
     </div>
-    <div class="ma-wrap">
-      <div class="ma-scroll" id="ma"></div>
-      <aside class="ma-detail" id="ma-detail" aria-live="polite"></aside>
-    </div>
+    <div class="ma-scroll" id="ma"></div>
   </section>
 
-  <section class="card" id="deps-card">
-    <div class="card-head">
-      <h2>Dependências e o ROB</h2>
-      <div class="dep-filters" id="dep-filters">
-        <label class="f-raw"><input type="checkbox" data-t="RAW" checked> RAW <span class="muted">verdadeira</span></label>
-        <label class="f-war"><input type="checkbox" data-t="WAR" checked> WAR <span class="muted">falsa</span></label>
-        <label class="f-waw"><input type="checkbox" data-t="WAW" checked> WAW <span class="muted">falsa</span></label>
-      </div>
-    </div>
-    <p class="hint">Cada arco liga a instrução que produz/usa um registrador à que depende dela. Arcos <b>grossos</b> são
-      dependências RAW ainda não resolvidas neste ciclo (a instrução dependente ainda não pôde ser emitida).</p>
-    <div class="dep-wrap">
-      <div class="dep-graph" id="dep-graph"></div>
-      <div class="dep-side" id="dep-side"></div>
-    </div>
-    <h3 style="margin-top:16px">Commit em ordem: o que o ROB está esperando neste ciclo</h3>
-    <div id="dep-rob"></div>
-  </section>
-
-  <section class="card">
+  <section class="card" data-panel="pipe">
     <div class="card-head">
       <h2>Diagrama do pipeline</h2>
       <div class="legend" id="legend"></div>
     </div>
     <p class="hint">Cada linha é uma instrução na ordem do programa. As colunas F…C dão o ciclo em que ela entrou em cada estágio
       (a tabela que se preenche nos exercícios). À direita, a linha do tempo até o ciclo atual. Clique numa instrução para
-      acompanhá-la em todos os painéis, ou num número de ciclo para ir até ele.</p>
+      acompanhá-la, ou num número de ciclo para ir até ele.</p>
     <div class="table-scroll" id="pipe-scroll"><table id="pipe" class="pipe"></table></div>
   </section>
 
-  <div class="grid">
-    <section class="card span2">
+  <div class="panels">
+    <section class="card" data-panel="events">
       <h2>O que aconteceu no ciclo <span id="ev-cyc"></span></h2>
       <div id="events" class="events"></div>
     </section>
-    <section class="card">
+    <section class="card" data-panel="occupancy">
       <h2>Ocupação dos recursos</h2>
       <div id="occupancy"></div>
     </section>
+    <section class="card" data-panel="fus">
+      <h2>Unidades funcionais</h2>
+      <p class="hint">Mostra qual instrução ocupa cada unidade neste ciclo. Uma unidade com pipeline aceita uma
+        operação nova a cada ciclo, então aparece livre mesmo com uma operação longa ainda em andamento.</p>
+      <div id="fus" class="fus"></div>
+    </section>
+    <section class="card" data-panel="lsq">
+      <h2>Filas de load / store</h2>
+      <div id="lsq"></div>
+    </section>
 
-    <section class="card span2">
+    <section class="card wide" data-panel="deps" id="deps-card">
+      <div class="card-head">
+        <h2>Dependências e o ROB</h2>
+        <div class="dep-filters" id="dep-filters">
+          <label class="f-raw"><input type="checkbox" data-t="RAW" checked> RAW <span class="muted">verdadeira</span></label>
+          <label class="f-war"><input type="checkbox" data-t="WAR" checked> WAR <span class="muted">falsa</span></label>
+          <label class="f-waw"><input type="checkbox" data-t="WAW" checked> WAW <span class="muted">falsa</span></label>
+        </div>
+      </div>
+      <p class="hint">Cada arco liga a instrução que produz/usa um registrador à que depende dela. Arcos <b>grossos</b> são
+        dependências RAW ainda não resolvidas neste ciclo (a instrução dependente ainda não pôde ser emitida).</p>
+      <div class="dep-wrap">
+        <div class="dep-graph" id="dep-graph"></div>
+        <div class="dep-side" id="dep-side"></div>
+      </div>
+      <h3 style="margin-top:16px">Commit em ordem: o que o ROB está esperando neste ciclo</h3>
+      <div id="dep-rob"></div>
+    </section>
+
+    <section class="card wide" data-panel="rename">
       <h2>Renomeação de registradores</h2>
       <div class="rename">
         <div>
@@ -177,36 +188,24 @@
         </div>
       </div>
     </section>
-    <section class="card">
-      <h2>Unidades funcionais</h2>
-      <p class="hint">Mostra qual instrução ocupa cada unidade neste ciclo. Uma unidade com pipeline aceita uma
-        operação nova a cada ciclo, então aparece livre mesmo com uma operação longa ainda em andamento.</p>
-      <div id="fus" class="fus"></div>
-    </section>
 
-    <section class="card span2">
+    <section class="card wide" data-panel="iw">
       <h2>Janela de instruções <span class="muted" id="iw-count"></span></h2>
       <p class="hint">Instruções despachadas esperando operandos e unidade livre. ✓ = operando disponível (no ciclo indicado),
         ⏳ = ainda esperando o resultado de outra instrução.</p>
       <div class="table-scroll"><table id="iw" class="mini"></table></div>
     </section>
-    <section class="card">
-      <h2>Filas de load / store</h2>
-      <div id="lsq"></div>
-    </section>
 
-    <section class="card span3">
+    <section class="card wide" data-panel="rob">
       <h2>Reorder Buffer (ROB) <span class="muted" id="rob-count"></span></h2>
       <p class="hint">Mantém a ordem do programa. Só a instrução na <b>cabeça</b> pode ser efetivada (commit), e apenas
         depois de concluída: é por isso que instruções rápidas esperam as lentas.</p>
       <div class="table-scroll"><table id="rob" class="mini"></table></div>
     </section>
 
-    <section class="card span3">
-      <details id="raw-details">
-        <summary><h2>Saída original do FREESS neste ciclo <span class="muted">(texto, em inglês)</span></h2></summary>
-        <pre id="raw" class="raw"></pre>
-      </details>
+    <section class="card wide" data-panel="raw">
+      <h2>Saída original do FREESS neste ciclo <span class="muted">(texto, em inglês)</span></h2>
+      <pre id="raw" class="raw"></pre>
     </section>
   </div>
 </main>
@@ -242,6 +241,14 @@
   <p class="muted small">Baseado no <a href="https://github.com/robgiorgi/freess" target="_blank" rel="noopener">FREESS</a>
     de Roberto Giorgi (WCAE 2025, licença MIT). Esta interface usa o mesmo núcleo de simulação, compilado para WebAssembly.</p>
 </dialog>
+
+<section id="ma-win" class="float-win" hidden aria-live="polite" aria-labelledby="ma-win-title">
+  <div class="float-head" id="ma-win-head">
+    <h2 id="ma-win-title"></h2>
+    <button id="ma-win-close" class="ghost small" aria-label="Fechar">✕</button>
+  </div>
+  <div class="float-body" id="ma-win-body"></div>
+</section>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 

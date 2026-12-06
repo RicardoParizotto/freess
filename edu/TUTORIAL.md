@@ -94,19 +94,23 @@ Use os controles do topo ou o teclado:
 A barra deslizante leva a qualquer ciclo, e o controle de velocidade ajusta a reprodução automática.
 
 ### 5.5 Entender o que está acontecendo
-Na aba **Simulação** você encontra:
+Na aba **Simulação** você encontra, por padrão:
 
-- **Microarquitetura**: diagrama do processador com as instruções dentro de cada bloco.
-  **Clique num bloco** para ver o conteúdo dele no ciclo atual.
-- **Dependências e o ROB**: grafo de dependências RAW, WAR e WAW (com filtros), explicação de
-  como cada uma foi resolvida e quais instruções estão segurando o commit em ordem.
+- **Microarquitetura**: diagrama do processador no estilo do diagrama original do FREESS: os estágios
+  F D P I X1…Xn W C no topo e, em cada estágio, a instrução que está nele neste ciclo. Embaixo fica o
+  **ROB**: as instruções em ordem de programa, da cauda à cabeça, coloridas pelo estado (na janela,
+  executando ou concluída). Só a da cabeça pode fazer commit.
+  **Clique num bloco** (busca, janela, multiplicador, load/store, commit/ROB, registradores…) para abrir
+  uma **janela** com o conteúdo dele no ciclo atual. A janela pode ser arrastada e acompanha a navegação.
 - **Diagrama do pipeline**: a tabela F D P I X W C (a mesma dos exercícios em sala) e uma
   linha do tempo colorida.
 - **O que aconteceu no ciclo**: eventos e bloqueios (*stalls*) explicados em português.
-- **Ocupação dos recursos**, **Renomeação de registradores** (tabela de mapeamento e
-  registradores físicos), **Unidades funcionais**, **Janela de instruções**,
-  **Filas de load/store** e **Reorder Buffer (ROB)**.
-- **Saída original do FREESS neste ciclo**: o texto exatamente como o simulador de linha de comando imprime.
+
+O botão **☰ Painéis** liga ou desliga os painéis extras: **Dependências** (grafo RAW, WAR e WAW e o
+que segura o commit), **Renomeação de registradores**, **Janela de instruções**, **Reorder Buffer (ROB)**,
+**Filas de load/store**, **Unidades funcionais**, **Ocupação dos recursos** e a **Saída original do FREESS**
+(o texto exatamente como o simulador de linha de comando imprime). A escolha fica salva no navegador;
+**Só o essencial** volta ao padrão.
 
 Dica: **clique numa instrução** em qualquer painel para destacá-la em todos os outros.
 
