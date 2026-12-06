@@ -1,5 +1,9 @@
 # FREESS Edu
 
+> Esta é apenas uma **versão adaptada** do [FREESS original](https://github.com/robgiorgi/freess)
+> (Roberto Giorgi): o mesmo simulador, agora com uma **interface web** e programas escritos
+> em **assembly RISC-V**.
+
 Interface didática (em português) para o simulador [FREESS](../README.md).
 O núcleo de simulação é o **mesmo código C** do FREESS, compilado para WebAssembly;
 esta pasta só acrescenta uma interface mais fácil de entender.

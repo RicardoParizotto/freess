@@ -1,6 +1,16 @@
 # freess
 RISC-V Superscalar Educational Simulator based on Tomasulo's Algorithm
 
+> **Nota:** este repositório é apenas uma **versão adaptada** do FREESS original,
+> de Roberto Giorgi ([github.com/robgiorgi/freess](https://github.com/robgiorgi/freess)).
+> O simulador em C é o mesmo; a adaptação acrescenta uma **interface web** em português
+> (pasta [`edu/`](edu/README.md)), na qual os programas são escritos em **assembly RISC-V**
+> (com rótulos, como `bne x1, x0, loop`) em vez dos opcodes numéricos do formato original.
+> Todo o crédito pelo simulador e pelo material abaixo é do autor original.
+>
+> *This repository is just an adapted version of the original FREESS, adding a web
+> interface (PT-BR) where programs are written in RISC-V assembly. See [`edu/`](edu/README.md).*
+
 # Tutorial/Paper
 [This paper has been published at the Workshop on Computer Architecture Education 2025 (at ISCA-2025).](https://doi.org/10.48550/arXiv.2506.07665)
 Please cite this work via this reference:
